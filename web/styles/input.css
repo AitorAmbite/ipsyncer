@@ -1,0 +1,9 @@
+@import "tailwindcss" source(none);
+@source "../templates";
+@source "../static/*.js";
+
+@layer base {
+  body { background: #0a0f1a; color: #e6edf7; font-family: Inter, system-ui, sans-serif; }
+  :focus-visible { outline: 2px solid #65b5ff; outline-offset: 3px; }
+  [hidden] { display: none !important; }
+}

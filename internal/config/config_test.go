@@ -1,0 +1,86 @@
+package config
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestLoadOriginAndCookiePolicy(t *testing.T) {
+	for _, tc := range []struct {
+		name, origin, secure, secret string
+		wantError                    bool
+	}{
+		{"HTTPS by default", "https://panel.example", "", strings.Repeat("x", 32), false},
+		{"HTTPS with port", "https://panel.example:8443", "true", strings.Repeat("x", 32), false},
+		{"local HTTP", "http://localhost:8080", "false", strings.Repeat("x", 32), false},
+		{"local IPv6", "http://[::1]:8080", "false", strings.Repeat("x", 32), false},
+		{"external insecure cookie", "http://panel.example", "false", strings.Repeat("x", 32), true},
+		{"HTTP by default", "http://localhost", "", strings.Repeat("x", 32), true},
+		{"wrong scheme", "https://localhost", "false", strings.Repeat("x", 32), true},
+		{"origin with path", "https://panel.example/", "", strings.Repeat("x", 32), true},
+		{"origin with credentials", "https://test@panel.example", "", strings.Repeat("x", 32), true},
+		{"invalid cookie setting", "https://panel.example", "maybe", strings.Repeat("x", 32), true},
+		{"short key", "https://panel.example", "", strings.Repeat("x", 31), true},
+		{"blank key", "https://panel.example", "", strings.Repeat(" ", 32), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			values := map[string]string{
+				"IPSYNCER_PUBLIC_ORIGIN": tc.origin, "IPSYNCER_COOKIE_SECURE": tc.secure, "IPSYNCER_JWT_SECRET": tc.secret,
+			}
+			cfg, err := Load(func(key string) string { return values[key] })
+			if (err != nil) != tc.wantError {
+				t.Fatalf("unexpected validation: %v", err)
+			}
+			if err == nil && (cfg.Origin != tc.origin || cfg.Secure != (tc.secure != "false") ||
+				cfg.Addr != "127.0.0.1:8080" || cfg.DBPath != "./data/ipsyncer.db") {
+				t.Fatalf("incorrect defaults or cookie settings")
+			}
+		})
+	}
+}
+
+func TestTrustedProxyMustBeAnExactIP(t *testing.T) {
+	for _, tc := range []struct {
+		ip      string
+		wantErr bool
+	}{
+		{"", false}, {"10.20.30.40", false}, {"::1", false},
+		{"10.20.30.0/24", true}, {"proxy.example", true}, {"0.0.0.0", true}, {"fe80::1%eth0", true},
+	} {
+		values := map[string]string{
+			"IPSYNCER_PUBLIC_ORIGIN": "https://panel.example", "IPSYNCER_JWT_SECRET": strings.Repeat("x", 32),
+			"IPSYNCER_TRUSTED_PROXY_IP": tc.ip,
+		}
+		cfg, err := Load(func(key string) string { return values[key] })
+		if (err != nil) != tc.wantErr || (err == nil && cfg.TrustedProxyIP != tc.ip) {
+			t.Fatalf("proxy %q: unexpected validation %v", tc.ip, err)
+		}
+	}
+}
+
+func TestConfiguredOriginMatchesBrowserSerialization(t *testing.T) {
+	for _, tc := range []struct{ input, want string }{
+		{"HTTPS://Panel.Example:443", "https://panel.example"},
+		{"https://Panel.Example:08443", "https://panel.example:8443"},
+		{"https://[2001:0DB8::0001]:443", "https://[2001:db8::1]"},
+		{"https://panel.example:", ""},
+		{"https://panel.example:65536", ""},
+		{"https://[fe80::1%25eth0]", ""},
+		{"https://[::ffff:192.0.2.1]", ""},
+		{"https://[::ffff:c000:201]", ""},
+		{"https://127.1", ""},
+		{"https://0177.0.0.1.", ""},
+		{"https://0x7f000001", ""},
+		{"https://127.0.0.1:443", "https://127.0.0.1"},
+	} {
+		t.Run(tc.input, func(t *testing.T) {
+			values := map[string]string{
+				"IPSYNCER_PUBLIC_ORIGIN": tc.input, "IPSYNCER_JWT_SECRET": strings.Repeat("x", 32),
+			}
+			cfg, err := Load(func(key string) string { return values[key] })
+			if (err != nil) != (tc.want == "") || cfg.Origin != tc.want {
+				t.Fatalf("origin=%q err=%v, expected %q", cfg.Origin, err, tc.want)
+			}
+		})
+	}
+}

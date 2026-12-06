@@ -1,0 +1,11 @@
+{
+  "name": "ipsyncer",
+  "private": true,
+  "scripts": {
+    "build:css": "tailwindcss -i web/styles/input.css -o web/static/app.css --minify"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "4.3.3",
+    "tailwindcss": "4.3.3"
+  }
+}

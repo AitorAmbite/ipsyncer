@@ -1,0 +1,12 @@
+# Revisiones previas a la PR de IpSyncer
+
+La rama de destino es `main`. Su referencia remota y el ancestro común son `6873be1ccecf84ac30adf60a52a9b732c848862c`. Este era también el SHA de HEAD durante las revisiones. Ambos agentes revisaron los 52 archivos del diff preparado contra esa base, incluidos los cambios locales y los archivos nuevos incorporados al índice. No había cambios fuera del índice. SHA-256 de `git diff --cached --binary 6873be1`, excluido este informe: `eef35ef5fca1030fcaffb2ae636e05f01b9538971ca6308242968bf731c3baac`. La revisión abarca la aplicación, pruebas, dependencias, Docker, scripts, documentación y Spec Kit.
+
+| Revisión independiente | Hallazgos y acciones | Estado final |
+| --- | --- | --- |
+| Código | CODE-001 (media): mostrar el indicador de carga inicial y comprobarlo en Chromium con una respuesta demorada. CODE-002 (baja): separar la configuración local de la de Docker. CODE-003/004 (bajas): normalizar los orígenes que el navegador serializa de otra forma y rechazar IPv4 ambiguos e IPv4 mapeados a IPv6 al arrancar. CODE-005 (baja): documentar los errores HTTP 503 del dashboard y 400 del logout. | Corregidos. La nueva revisión completa no detectó fallos. |
+| Seguridad | SEC-101 (media): limitar a loopback la escucha predeterminada del binario, conservando el puerto interno de Docker y la publicación local de Compose. | Corregido. La nueva revisión completa no detectó fallos. |
+
+Las revisiones finales verificaron el diff y ejecutaron pruebas Go. El revisor de seguridad también comprobó las sumas con `go mod verify`. La validación local incluyó `go vet ./...`, pruebas con detector de carreras, Chromium y construcción Docker con dos contenedores sobre el mismo volumen. Tras los últimos ajustes de origen se repitieron la puerta de cobertura, las pruebas con detector de carreras de configuración y arranque, y Chromium. La cobertura global final fue **86,89 %**. El último `govulncheck ./...` no encontró vulnerabilidades alcanzables y señaló tres avisos en módulos cuyos símbolos afectados no detectó en uso.
+
+Las revisiones independientes son estáticas salvo las comprobaciones Go indicadas. Docker y Chromium fueron verificados por el coordinador en loopback. Los escaneos se limitaron a Go y sus dependencias. No hay defectos pendientes ni riesgos aceptados por excepción. La [evidencia de validación](../specs/001-login-dashboard-jwt/validation.md) detalla las comprobaciones y sus límites.

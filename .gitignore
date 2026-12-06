@@ -5,3 +5,18 @@
 .codex/config.toml
 .codex/history.jsonl
 .codex/sessions/
+
+# Build artifacts, coverage and local credentials
+.env
+.env.*
+!.env.example
+node_modules/
+*.db
+*.db-*
+*.sqlite*
+*.out
+*.test
+*.exe
+/ipsyncer
+/data/
+/web/static/app.css
