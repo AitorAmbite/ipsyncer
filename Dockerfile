@@ -7,6 +7,7 @@ RUN npm run build:css
 
 FROM golang:1.27.4-alpine AS build
 WORKDIR /src
+RUN apk add --no-cache ca-certificates
 COPY go.mod go.sum ./
 RUN go mod download
 COPY cmd/ cmd/
@@ -18,6 +19,7 @@ RUN CGO_ENABLED=0 go build -mod=readonly -trimpath -o /out/ipsyncer ./cmd/ipsync
 
 FROM scratch AS runtime
 COPY --from=build /out/ipsyncer /usr/local/bin/ipsyncer
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build --chown=65532:65532 /out/data /data
 USER 65532:65532
 ENV IPSYNCER_ADDR=:8080 IPSYNCER_DB_PATH=/data/ipsyncer.db

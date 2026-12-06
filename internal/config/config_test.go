@@ -101,3 +101,37 @@ func TestCloudflareKeyConfiguration(t *testing.T) {
 		}
 	}
 }
+
+func TestLANPortEnablesLocalHTTPWithoutFixedOrigin(t *testing.T) {
+	for _, tc := range []struct {
+		name, port, origin, secure string
+		valid                      bool
+	}{
+		{name: "standard LAN port", port: "8080", valid: true},
+		{name: "alternate LAN port", port: "19000", valid: true},
+		{name: "HTTP default port", port: "80", valid: true},
+		{name: "private origin without opt-in", origin: "http://192.168.10.25:8080", secure: "false"},
+		{name: "fixed origin conflicts with LAN", port: "8080", origin: "https://panel.example"},
+		{name: "secure cookie on LAN HTTP", port: "8080", secure: "true"},
+		{name: "zero port", port: "0"},
+		{name: "port overflow", port: "65536"},
+		{name: "address as port", port: "192.168.0.20:8080"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			values := map[string]string{
+				"IPSYNCER_LAN_PORT": tc.port, "IPSYNCER_PUBLIC_ORIGIN": tc.origin,
+				"IPSYNCER_COOKIE_SECURE": tc.secure, "IPSYNCER_JWT_SECRET": strings.Repeat("x", 32),
+			}
+			cfg, err := Load(func(key string) string { return values[key] })
+			if !tc.valid {
+				if err == nil {
+					t.Fatal("invalid configuration accepted")
+				}
+				return
+			}
+			if err != nil || cfg.LANPort != tc.port || cfg.Origin != "" || cfg.Secure {
+				t.Fatalf("unexpected LAN config: port=%q origin=%q secure=%t err=%v", cfg.LANPort, cfg.Origin, cfg.Secure, err)
+			}
+		})
+	}
+}

@@ -53,6 +53,9 @@ func routes(c config.Config, db *sql.DB, now func() time.Time, load func(context
 	r.Use(gin.CustomRecoveryWithWriter(nil, func(c *gin.Context, _ any) {
 		c.AbortWithStatus(http.StatusInternalServerError)
 	}))
+	if c.LANPort != "" {
+		r.Use(lanAccess(c.LANPort))
+	}
 	var trusted []string
 	if c.TrustedProxyIP != "" {
 		trusted = []string{c.TrustedProxyIP}
