@@ -1,0 +1,28 @@
+{{template "head" .}}
+<body class="grid min-h-dvh place-items-center px-5 py-10">
+  <div class="grid w-full max-w-[400px] justify-items-center gap-6">
+    {{template "brand" .}}
+    <main class="w-full rounded-xs border border-[#1d2a3f] bg-[#101826] p-7">
+      <h1 class="text-[22px] font-semibold tracking-tight">Iniciar sesión</h1>
+      <p class="mt-1 text-sm text-[#93a4bd]">Accede para consultar tus registros DNS.</p>
+      {{if .SessionNotice}}<p class="mt-4 text-sm text-[#b8c8df]" role="status">Inicia sesión para continuar.</p>{{end}}
+      <form class="mt-6 grid gap-[18px]" id="login" action="/api/login" method="post">
+        <label class="grid gap-1.5 text-sm font-medium" for="username">Usuario
+          <input class="min-h-11 rounded-xs border border-[#26364f] bg-[#0a0f1a] px-3" id="username" name="username" autocomplete="username" required>
+        </label>
+        <div class="grid gap-1.5 text-sm">
+          <label class="font-medium" for="password">Contraseña</label>
+          <div class="flex rounded-xs border border-[#26364f] bg-[#0a0f1a]">
+            <input class="min-h-11 min-w-0 flex-1 px-3" id="password" name="password" type="password" autocomplete="current-password" required>
+            <button type="button" class="min-h-11 border-l border-[#26364f] px-3 text-[#b9c7dc]" id="toggle-password" aria-controls="password">Mostrar</button>
+          </div>
+        </div>
+        <p id="login-error" class="text-sm text-[#ff9a9a]" role="alert" hidden></p>
+        <button id="submit-login" class="min-h-[46px] rounded-xs bg-[#4aa3f5] px-4 text-sm font-semibold text-[#06101f] hover:bg-[#65b5ff] disabled:opacity-65" disabled>Entrar</button>
+        <noscript><p class="text-sm text-[#ff9a9a]">Activa JavaScript para iniciar sesión.</p></noscript>
+      </form>
+    </main>
+  </div>
+  <script src="/static/login.js" defer></script>
+</body>
+</html>

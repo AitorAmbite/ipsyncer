@@ -32,3 +32,13 @@ Interpreta la petición en lenguaje natural y ejecuta la fase adecuada. Antes de
 4. Respeta las precondiciones de cada fase. `converge` evalúa y añade tareas pendientes; la implementación de esas tareas corresponde a `implement`. Si repites el ciclo y persiste el mismo bloqueo, explica la causa y solicita el dato o decisión necesarios, sin bucles indefinidos.
 5. Resume el resultado de cada fase con enlaces a los artefactos, pendientes y siguiente paso. No pidas al usuario ejecutar comandos. Si falta una herramienta o integración, diagnostica la falta y tramita el permiso que exija el entorno antes de instalar.
 6. `taskstoissues` crea contenido externo: úsalo solo si el usuario pide publicar tareas como issues. El flujo completo no implica publicar, hacer commit, abrir PR, fusionar ni desplegar. La convergencia no sustituye las dos revisiones previas a una PR.
+
+## Asesoramiento del siguiente paso
+
+Actúa como asesor del flujo: al terminar cada fase o responder sobre su estado, ofrece un resumen breve de lo completado y su resultado, seguido del siguiente paso recomendado y su propósito. Incluye también este resumen al terminar cada paso dentro de un flujo de varias fases, sin esperar al cierre de todo el flujo. No te limites a decir «listo» ni esperes que el usuario conozca los comandos. Basa la recomendación en los artefactos reales y sus pendientes.
+
+Secuencia orientativa: spec → aclarar solo si quedan decisiones necesarias → plan → tareas → analyze → implementar → converge → revisiones antes de una PR autorizada. `analyze` requiere spec, plan y tareas; si falta tasks.md, recomienda generar tareas primero. Si el análisis detecta problemas, recomienda corregirlos antes de implementar. Después de converge, si quedan tareas, recomienda implementarlas y volver a comprobar.
+
+Ejemplo tras el plan: «Plan preparado. Ahora toca generar las tareas; después comprobaremos con analyze que spec, plan y tareas encajan antes de implementar».
+
+Recomendar el siguiente paso no autoriza ejecutarlo: continúa cuando ya esté incluido en el alcance pedido; si solo se solicitó una fase, termina con la recomendación breve sin iniciar otra ni añadir una pregunta de confirmación rutinaria.

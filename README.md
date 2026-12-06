@@ -32,3 +32,15 @@ El asistente ejecuta los pasos correspondientes sin pedirte comandos. Abrir una 
 En un chat sin acceso al repositorio, estos archivos no se cargan automáticamente. La configuración está preparada para Claude Code y Codex/ChatGPT con acceso al proyecto.
 
 Referencias: [Spec Kit](https://github.com/github/spec-kit), [subagentes de Claude Code](https://code.claude.com/docs/en/sub-agents) y [skills de Codex](https://developers.openai.com/codex/skills/).
+
+## Ejecutar IpSyncer
+
+La aplicación sirve el login en `/login` y el panel privado en `/dashboard`. El panel muestra los estados vacíos mientras no haya una fuente de registros DNS.
+
+Para probar localmente, copia `.env.example` a `.env` y proporciona una clave de firma aleatoria de al menos 32 bytes (por ejemplo, con `openssl rand -hex 32`) y una contraseña inicial para `admin`. Mantén ambos valores fuera de Git. La contraseña inicial debe ocupar entre 1 y 72 bytes. IpSyncer crea la cuenta al primer arranque y guarda su hash en SQLite. Tras el alta puedes retirar `IPSYNCER_ADMIN_PASSWORD`. Los reinicios conservan la cuenta y su contraseña aunque se proporcione otro valor.
+
+Con Docker Compose, ejecuta `docker compose up --build` y abre `http://localhost:8080`. El puerto se publica solo en loopback y SQLite se guarda en el volumen `ipsyncer-db`. Para ejecutar desde el repositorio, carga esas variables en tu entorno, ejecuta `npm ci`, `npm run build:css` y `go run ./cmd/ipsyncer`. El CSS debe compilarse antes del binario para que se incluya en él.
+
+En producción, sirve HTTPS mediante un proxy y configura `IPSYNCER_PUBLIC_ORIGIN` con el origen público exacto, sin barra final. Usa `IPSYNCER_COOKIE_SECURE=true`. Los intentos fallidos se limitan a cinco por IP de conexión en 15 minutos. Para limitar por cliente detrás de un proxy, configura `IPSYNCER_TRUSTED_PROXY_IP` con la IP exacta del proxy que conecta directamente a IpSyncer. Configura el proxy para sobrescribir `X-Forwarded-For` con la IP del cliente. Sin esa configuración, las conexiones que lleguen desde el mismo proxy comparten el límite. La sesión dura una hora y cerrar sesión borra la cookie del navegador. Una copia de un token emitido permanece válida hasta su caducidad.
+
+Ejecuta `sh scripts/check-coverage.sh` para comprobar el mínimo del 80 % de cobertura de sentencias Go. La [guía de validación](specs/001-login-dashboard-jwt/quickstart.md) incluye la prueba del navegador.
