@@ -84,3 +84,20 @@ func TestConfiguredOriginMatchesBrowserSerialization(t *testing.T) {
 		})
 	}
 }
+
+func TestCloudflareKeyConfiguration(t *testing.T) {
+	for _, tc := range []struct {
+		raw   string
+		valid bool
+		size  int
+	}{{"", true, 0}, {"bad", false, 0}, {"eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHg=", false, 0}, {"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=", true, 32}} {
+		values := map[string]string{"IPSYNCER_PUBLIC_ORIGIN": "https://panel.example", "IPSYNCER_JWT_SECRET": strings.Repeat("x", 32), "IPSYNCER_CLOUDFLARE_ENCRYPTION_KEY": tc.raw}
+		cfg, err := Load(func(k string) string { return values[k] })
+		if (err == nil) != tc.valid {
+			t.Fatalf("unexpected validity: %v", err)
+		}
+		if err == nil && len(cfg.CloudflareKey) != tc.size {
+			t.Fatal("wrong key length")
+		}
+	}
+}

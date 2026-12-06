@@ -49,7 +49,7 @@ func run(ctx context.Context, getenv func(string) string, listen func(string, st
 	defer listener.Close()
 	server := &http.Server{
 		Handler: web.New(cfg, db), ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second,
+		ReadTimeout: 10 * time.Second, WriteTimeout: 35 * time.Second, IdleTimeout: 60 * time.Second,
 		MaxHeaderBytes: 16 << 10,
 	}
 	done := make(chan error, 1)

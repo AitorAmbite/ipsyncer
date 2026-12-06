@@ -1,0 +1,18 @@
+{{template "head" .}}
+<body class="min-h-dvh text-sm"><main class="mx-auto max-w-4xl space-y-6 p-6">
+<a href="/dashboard" class="text-[#82c5ff]">Volver al panel</a>
+<h1 class="text-2xl font-semibold">Configuración de Cloudflare</h1>
+<p>Permisos requeridos: Zone / Zone / Read y Zone / DNS / Edit sobre las zonas elegidas. No se requiere acceso global ni administrar tokens.</p>
+<p>La comprobación solo hace lecturas. El permiso de edición no se puede demostrar: si las demás comprobaciones son satisfactorias, se guardará con una advertencia persistente.</p>
+<section aria-label="Configuración guardada" class="space-y-3"><h2 class="text-lg">Estado guardado</h2><p id="cf-stored" class="whitespace-pre-wrap"></p><button id="cf-revalidate" class="min-h-11 rounded border px-4" disabled>Volver a comprobar token guardado</button></section>
+<form id="cf-form" class="space-y-4">
+<label class="block">Tipo de token <select id="cf-kind" class="rounded border bg-[#101826] p-2"><option value="user">Usuario</option><option value="account">Cuenta</option></select></label>
+<label id="cf-account-label" class="block" hidden>ID de cuenta <input id="cf-account" autocomplete="off" class="rounded border bg-[#101826] p-2"></label>
+<label class="block">Token <input id="cf-token" type="password" autocomplete="off" maxlength="1024" class="w-full rounded border bg-[#101826] p-2"></label>
+<button id="cf-discover" type="submit" class="min-h-11 rounded border px-4">Consultar zonas</button>
+<fieldset id="cf-zones" class="space-y-2"><legend>Zonas que quieres gestionar (sin máximo)</legend></fieldset>
+<button id="cf-save" type="button" class="min-h-11 rounded border px-4" disabled>Comprobar y guardar</button>
+</form>
+<p id="cf-progress" role="status" aria-live="polite"></p>
+<section aria-label="Resultado del candidato"><h2 class="text-lg">Resultado de comprobación</h2><p id="cf-message" role="alert" class="whitespace-pre-wrap"></p><ul id="cf-checks" class="space-y-2"></ul></section>
+</main><script src="/static/cloudflare.js" defer></script></body>
