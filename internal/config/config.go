@@ -13,7 +13,7 @@ import (
 type Config struct {
 	CloudflareKey                                  []byte
 	Addr, DBPath, Origin, JWTSecret, AdminPassword string
-	TrustedProxyIP                                 string
+	TrustedProxyIP, LANPort                        string
 	Secure                                         bool
 }
 
@@ -30,25 +30,8 @@ func Load(get func(string) string) (Config, error) {
 	if c.DBPath == "" {
 		c.DBPath = "./data/ipsyncer.db"
 	}
-	origin, hostname, scheme, err := normalizeOrigin(c.Origin)
-	if err != nil {
+	if err := c.configureOrigin(get("IPSYNCER_COOKIE_SECURE"), get("IPSYNCER_LAN_PORT")); err != nil {
 		return Config{}, err
-	}
-	c.Origin = origin
-	switch get("IPSYNCER_COOKIE_SECURE") {
-	case "", "true":
-		c.Secure = true
-	case "false":
-		switch hostname {
-		case "localhost", "127.0.0.1", "::1":
-		default:
-			return Config{}, errors.New("la cookie sin Secure solo se permite en HTTP local")
-		}
-	default:
-		return Config{}, errors.New("IPSYNCER_COOKIE_SECURE debe ser true o false")
-	}
-	if (c.Secure && scheme != "https") || (!c.Secure && scheme != "http") {
-		return Config{}, errors.New("el esquema del origen no coincide con la configuración de cookie")
 	}
 	if len(c.JWTSecret) < 32 || strings.TrimSpace(c.JWTSecret) == "" {
 		return Config{}, errors.New("IPSYNCER_JWT_SECRET requiere al menos 32 bytes aleatorios")
@@ -67,6 +50,40 @@ func Load(get func(string) string) (Config, error) {
 		}
 	}
 	return c, nil
+}
+
+func (c *Config) configureOrigin(secure, lanPort string) error {
+	if lanPort != "" {
+		port, err := strconv.ParseUint(lanPort, 10, 16)
+		if err != nil || port == 0 || strconv.FormatUint(port, 10) != lanPort {
+			return errors.New("IPSYNCER_LAN_PORT debe ser un puerto entre 1 y 65535")
+		}
+		if c.Origin != "" || (secure != "" && secure != "false") {
+			return errors.New("en modo LAN deja IPSYNCER_PUBLIC_ORIGIN e IPSYNCER_COOKIE_SECURE vacíos")
+		}
+		c.LANPort = lanPort
+		return nil
+	}
+
+	origin, hostname, scheme, err := normalizeOrigin(c.Origin)
+	if err != nil {
+		return err
+	}
+	c.Origin = origin
+	switch secure {
+	case "", "true":
+		c.Secure = true
+	case "false":
+		if hostname != "localhost" && hostname != "127.0.0.1" && hostname != "::1" {
+			return errors.New("la cookie sin Secure solo se permite en HTTP local")
+		}
+	default:
+		return errors.New("IPSYNCER_COOKIE_SECURE debe ser true o false")
+	}
+	if (c.Secure && scheme != "https") || (!c.Secure && scheme != "http") {
+		return errors.New("el esquema del origen no coincide con la configuración de cookie")
+	}
+	return nil
 }
 
 func normalizeOrigin(raw string) (origin, hostname, scheme string, err error) {

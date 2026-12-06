@@ -5,7 +5,9 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"net/netip"
 	"net/url"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
@@ -26,6 +28,36 @@ func noStore(c *gin.Context) {
 	c.Next()
 }
 
+const lanRequestOrigin = "ipsyncer.lan-origin"
+
+func lanAccess(port string) gin.HandlerFunc {
+	suffix := ":" + port
+	return func(c *gin.Context) {
+		peer, err := netip.ParseAddrPort(c.Request.RemoteAddr)
+		if err != nil || !localIPv4(peer.Addr().Unmap()) {
+			c.AbortWithStatus(http.StatusForbidden)
+			return
+		}
+		host, hasPort := strings.CutSuffix(c.Request.Host, suffix)
+		ip, err := netip.ParseAddr(host)
+		// A numeric Host prevents a DNS name from being rebound to the LAN.
+		if err != nil || !localIPv4(ip) || (port != "80" && !hasPort) {
+			c.AbortWithStatus(http.StatusForbidden)
+			return
+		}
+		origin := "http://" + ip.String()
+		if port != "80" {
+			origin += suffix
+		}
+		c.Set(lanRequestOrigin, origin)
+		c.Next()
+	}
+}
+
+func localIPv4(ip netip.Addr) bool {
+	return ip.Is4() && (ip.IsPrivate() || ip.IsLoopback())
+}
+
 func jsonPost(origin string) gin.HandlerFunc { return jsonPostLimit(origin, true) }
 
 func jsonPostLimit(origin string, limited bool) gin.HandlerFunc {
@@ -36,7 +68,11 @@ func jsonPostLimit(origin string, limited bool) gin.HandlerFunc {
 				received = ref.Scheme + "://" + ref.Host
 			}
 		}
-		if received != origin {
+		expected := origin
+		if expected == "" {
+			expected = c.GetString(lanRequestOrigin)
+		}
+		if expected == "" || received != expected {
 			apiError(c, http.StatusForbidden, "invalid_origin", "Origen de solicitud no permitido.")
 			return
 		}

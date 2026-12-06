@@ -39,11 +39,32 @@ La aplicación sirve el login en `/login` y el panel privado en `/dashboard`. El
 
 Para probar localmente, copia `.env.example` a `.env` y proporciona una clave de firma aleatoria de al menos 32 bytes (por ejemplo, con `openssl rand -hex 32`) y una contraseña inicial para `admin`. Mantén ambos valores fuera de Git. La contraseña inicial debe ocupar entre 1 y 72 bytes. IpSyncer crea la cuenta al primer arranque y guarda su hash en SQLite. Tras el alta puedes retirar `IPSYNCER_ADMIN_PASSWORD`. Los reinicios conservan la cuenta y su contraseña aunque se proporcione otro valor.
 
-Con Docker Compose, ejecuta `docker compose up --build` y abre `http://localhost:8080`. El puerto se publica solo en loopback y SQLite se guarda en el volumen `ipsyncer-db`. Para ejecutar desde el repositorio, carga esas variables en tu entorno, ejecuta `npm ci`, `npm run build:css` y `go run ./cmd/ipsyncer`. El CSS debe compilarse antes del binario para que se incluya en él.
+Con Docker Compose, ejecuta `docker compose up --build` y abre `http://localhost:8080`. Por defecto, el puerto se publica solo en loopback y SQLite se guarda en el volumen `ipsyncer-db`. Para ejecutar desde el repositorio, carga esas variables en tu entorno, ejecuta `npm ci`, `npm run build:css` y `go run ./cmd/ipsyncer`. El CSS debe compilarse antes del binario para que se incluya en él.
 
 En producción, sirve HTTPS mediante un proxy y configura `IPSYNCER_PUBLIC_ORIGIN` con el origen público exacto, sin barra final. Usa `IPSYNCER_COOKIE_SECURE=true`. Los intentos fallidos se limitan a cinco por IP de conexión en 15 minutos. Para limitar por cliente detrás de un proxy, configura `IPSYNCER_TRUSTED_PROXY_IP` con la IP exacta del proxy que conecta directamente a IpSyncer. Configura el proxy para sobrescribir `X-Forwarded-For` con la IP del cliente. Sin esa configuración, las conexiones que lleguen desde el mismo proxy comparten el límite. La sesión dura una hora y cerrar sesión borra la cookie del navegador. Una copia de un token emitido permanece válida hasta su caducidad.
 
 Ejecuta `sh scripts/check-coverage.sh` para comprobar el mínimo del 80 % de cobertura de sentencias Go. La [guía de validación](specs/001-login-dashboard-jwt/quickstart.md) incluye la prueba del navegador.
+
+### Coolify en la red local
+
+Crea una aplicación **Docker Compose** desde este repositorio, usa `/compose.yaml`
+y deja **Domains** vacío. En **Environment Variables**, configura:
+
+```dotenv
+IPSYNCER_LAN_PORT=8080
+IPSYNCER_ADMIN_PASSWORD=<contraseña inicial>
+IPSYNCER_JWT_SECRET=<salida de openssl rand -hex 32>
+IPSYNCER_CLOUDFLARE_ENCRYPTION_KEY=<salida de openssl rand -base64 32>
+```
+
+Pulsa **Deploy** y abre `http://IP_DEL_SERVIDOR:8080` desde la LAN. Usa la IPv4
+privada del servidor en el navegador. IpSyncer comprueba el origen de cada
+petición usando esa dirección y el puerto configurado.
+Deja vacíos `IPSYNCER_PUBLIC_ORIGIN` e `IPSYNCER_COOKIE_SECURE`.
+La clave de Cloudflare solo es necesaria si usas la
+integración. Conserva el volumen de SQLite y las claves entre despliegues.
+Este modo usa HTTP en la LAN. Si el servidor también tiene una interfaz pública,
+limita el puerto a la red local con el firewall y evita redirigirlo desde Internet.
 
 ### HTML de tareas (sin IA)
 
