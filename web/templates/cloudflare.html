@@ -1,18 +1,78 @@
 {{template "head" .}}
-<body class="min-h-dvh text-sm"><main class="mx-auto max-w-4xl space-y-6 p-6">
-<a href="/dashboard" class="text-[#82c5ff]">Volver al panel</a>
-<h1 class="text-2xl font-semibold">Configuración de Cloudflare</h1>
-<p>Permisos requeridos: Zone / Zone / Read y Zone / DNS / Edit sobre las zonas elegidas. No se requiere acceso global ni administrar tokens.</p>
-<p>La comprobación solo hace lecturas. El permiso de edición no se puede demostrar: si las demás comprobaciones son satisfactorias, se guardará con una advertencia persistente.</p>
-<section aria-label="Configuración guardada" class="space-y-3"><h2 class="text-lg">Estado guardado</h2><p id="cf-stored" class="whitespace-pre-wrap"></p><button id="cf-revalidate" class="min-h-11 rounded border px-4" disabled>Volver a comprobar token guardado</button></section>
-<form id="cf-form" class="space-y-4">
-<label class="block">Tipo de token <select id="cf-kind" class="rounded border bg-[#101826] p-2"><option value="user">Usuario</option><option value="account">Cuenta</option></select></label>
-<label id="cf-account-label" class="block" hidden>ID de cuenta <input id="cf-account" autocomplete="off" class="rounded border bg-[#101826] p-2"></label>
-<label class="block">Token <input id="cf-token" type="password" autocomplete="off" maxlength="1024" class="w-full rounded border bg-[#101826] p-2"></label>
-<button id="cf-discover" type="submit" class="min-h-11 rounded border px-4">Consultar zonas</button>
-<fieldset id="cf-zones" class="space-y-2"><legend>Zonas que quieres gestionar (sin máximo)</legend></fieldset>
-<button id="cf-save" type="button" class="min-h-11 rounded border px-4" disabled>Comprobar y guardar</button>
-</form>
-<p id="cf-progress" role="status" aria-live="polite"></p>
-<section aria-label="Resultado del candidato"><h2 class="text-lg">Resultado de comprobación</h2><p id="cf-message" role="alert" class="whitespace-pre-wrap"></p><ul id="cf-checks" class="space-y-2"></ul></section>
-</main><script src="/static/cloudflare.js" defer></script></body>
+<body class="min-h-dvh text-sm">
+  <div id="private-panel" class="panel-shell">
+    {{template "panel-sidebar" "cloudflare"}}
+    <main class="panel-main">
+      <header>
+        <h1 class="panel-heading">Configuración de Cloudflare</h1>
+      </header>
+
+      <div class="grid items-start gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <section class="panel-card" aria-labelledby="cf-settings-title">
+          <h2 id="cf-settings-title" class="border-b border-[#1d2a3f] px-4 py-3 font-medium">Token de API</h2>
+          <div class="space-y-4 p-4">
+            <div class="space-y-2 text-[#93a4bd]">
+              <p>Permisos requeridos para las zonas elegidas: <span class="font-medium text-[#e6edf7]">Zone / Zone / Read</span> y <span class="font-medium text-[#e6edf7]">Zone / DNS / Edit</span>. No se requiere acceso global ni administrar tokens.</p>
+              <p>La comprobación solo hace lecturas. El permiso de edición no se puede demostrar y, si las demás comprobaciones son satisfactorias, se guardará el token con una advertencia persistente.</p>
+            </div>
+
+            <form id="cf-form" class="grid gap-4">
+              <div class="grid gap-4 sm:grid-cols-2">
+                <label for="cf-kind" class="grid gap-1.5 font-medium">
+                  Tipo de token
+                  <select id="cf-kind" class="panel-field">
+                    <option value="user">Usuario</option>
+                    <option value="account">Cuenta</option>
+                  </select>
+                </label>
+                <label id="cf-account-label" for="cf-account" class="grid gap-1.5 font-medium" hidden>
+                  ID de cuenta
+                  <input id="cf-account" class="panel-field font-mono" autocomplete="off">
+                </label>
+              </div>
+
+              <label for="cf-token" class="grid gap-1.5 font-medium">
+                Token
+                <input id="cf-token" type="password" class="panel-field font-mono" autocomplete="off" maxlength="1024">
+              </label>
+
+              <div>
+                <button id="cf-discover" type="submit" class="panel-button font-medium text-[#82c5ff]">Consultar zonas</button>
+              </div>
+
+              <fieldset id="cf-zones" class="min-w-0" hidden>
+                <legend class="mb-2 font-medium">Zonas que quieres gestionar</legend>
+                <div id="cf-zone-options" class="divide-y divide-[#1d2a3f] rounded-xs border border-[#26364f] bg-[#0a0f1a]"></div>
+              </fieldset>
+
+              <div class="border-t border-[#1d2a3f] pt-4">
+                <button id="cf-save" type="button" class="min-h-11 rounded-xs bg-[#4aa3f5] px-4 font-semibold text-[#06101f] enabled:hover:bg-[#65b5ff] disabled:opacity-65" disabled>Comprobar y guardar</button>
+                <p id="cf-progress" role="status" class="mt-2 text-[#93a4bd] empty:mt-0"></p>
+              </div>
+            </form>
+            <noscript><p class="text-[#ff9a9a]">Activa JavaScript para configurar Cloudflare.</p></noscript>
+          </div>
+        </section>
+
+        <div class="grid min-w-0 gap-4">
+          <section class="panel-card" aria-labelledby="cf-stored-title">
+            <h2 id="cf-stored-title" class="border-b border-[#1d2a3f] px-4 py-3 font-medium">Estado guardado</h2>
+            <div class="space-y-4 p-4">
+              <p id="cf-stored" role="status" class="wrap-anywhere whitespace-pre-wrap text-[#93a4bd]"></p>
+              <button id="cf-revalidate" type="button" class="panel-button font-medium text-[#82c5ff]" disabled>Volver a comprobar token guardado</button>
+            </div>
+          </section>
+
+          <section class="panel-card" aria-labelledby="cf-results-title">
+            <h2 id="cf-results-title" class="border-b border-[#1d2a3f] px-4 py-3 font-medium">Resultado de comprobación</h2>
+            <p id="cf-message" role="alert" class="wrap-anywhere whitespace-pre-wrap p-4 text-[#93a4bd] empty:p-0">Todavía no hay comprobaciones.</p>
+            <ul id="cf-checks" class="divide-y divide-[#1d2a3f] border-t border-[#1d2a3f] empty:hidden"></ul>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+  <script src="/static/panel.js" defer></script>
+  <script src="/static/cloudflare.js" defer></script>
+</body>
+</html>

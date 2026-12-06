@@ -42,3 +42,27 @@ func TestRunRequiresBootstrapBeforeOpeningHTTP(t *testing.T) {
 		t.Fatalf("http opened with invalid database: %v", err)
 	}
 }
+
+type shutdownListener struct {
+	fail error
+}
+
+func (l shutdownListener) Accept() (net.Conn, error) { return nil, l.fail }
+func (l shutdownListener) Close() error              { return nil }
+func (l shutdownListener) Addr() net.Addr            { return &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)} }
+
+func TestRunStopsWorkerWhenHTTPServeFails(t *testing.T) {
+	values := map[string]string{
+		"IPSYNCER_PUBLIC_ORIGIN":  "https://panel.example",
+		"IPSYNCER_JWT_SECRET":     strings.Repeat("x", 32),
+		"IPSYNCER_ADMIN_PASSWORD": "test-password",
+		"IPSYNCER_DB_PATH":        filepath.Join(t.TempDir(), "app.db"),
+	}
+	serveError := errors.New("HTTP listener interrupted")
+	err := run(t.Context(), func(key string) string { return values[key] }, func(_, _ string) (net.Listener, error) {
+		return shutdownListener{fail: serveError}, nil
+	})
+	if !errors.Is(err, serveError) {
+		t.Fatalf("expected listener error, got %v", err)
+	}
+}

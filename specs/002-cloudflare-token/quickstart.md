@@ -22,7 +22,7 @@ go vet ./...
 4. Lectura correcta con token mínimo: DNS Edit «No verificable», saved=true con advertencia persistente si solo DNS Edit no es verificable; nunca Preparado. Este es el resultado esperado también con un token real correctamente configurado para DNS.
 5. Simular timeout, 429 y paginación parcial: explicación temporal antes de 30 segundos, sin afirmar permisos ausentes.
 6. Con fixture de almacenamiento y proveedor de pruebas con lectura verificada y edición no verificable, verificar cifrado y sustitución atómica; un candidato fallido y una respuesta obsoleta conservan el anterior. Esta fixture no implica que Cloudflare proporcione esa evidencia en producción.
-7. Inspeccionar DOM y respuestas tras envío: campo vacío, sin token en datos, mensajes ni registros. Verificar teclado, lector de estados y mensajes sin depender del color.
+7. Comprobar que el token sigue enmascarado al consultar zonas, incluso si falla la consulta, y que el campo se vacía al enviar la solicitud de guardado o al abandonar la página. Verificar la ausencia del token en respuestas, mensajes y registros. Comprobar teclado, lector de estados y mensajes sin depender del color.
 8. Repetir pruebas existentes de login/dashboard y migración. El transporte de prueba debe fallar ante cualquier escritura externa.
 
 Una validación manual opcional con credencial real solo hace lecturas. No requiere ni autoriza modificar DNS. Contratos y entidades: contracts/http.md y data-model.md.

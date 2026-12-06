@@ -14,6 +14,7 @@ import (
 	"github.com/AitorAmbite/ipsyncer/internal/cloudflare"
 	"github.com/AitorAmbite/ipsyncer/internal/config"
 	"github.com/AitorAmbite/ipsyncer/internal/store"
+	"github.com/AitorAmbite/ipsyncer/internal/syncer"
 	assets "github.com/AitorAmbite/ipsyncer/web"
 )
 
@@ -21,6 +22,7 @@ type server struct {
 	cfBusy   chan struct{}
 	cf       *cloudflare.Client
 	cfKey    []byte
+	sync     *syncer.Service
 	db       *sql.DB
 	sessions *auth.Sessions
 	limiter  *auth.Limiter
@@ -28,14 +30,22 @@ type server struct {
 	load     func(context.Context) (Dashboard, error)
 }
 
-func New(c config.Config, db *sql.DB) http.Handler {
-	return newRouter(c, db, time.Now, emptyDashboard)
+func New(c config.Config, db *sql.DB, client *cloudflare.Client, sync *syncer.Service) http.Handler {
+	return routes(c, db, time.Now, emptyDashboard, client, sync)
 }
 
 func newRouter(c config.Config, db *sql.DB, now func() time.Time, load func(context.Context) (Dashboard, error), clients ...*cloudflare.Client) *gin.Engine {
-	s := &server{cfBusy: make(chan struct{}, 1), cf: cloudflare.New(), cfKey: c.CloudflareKey, db: db, sessions: auth.NewSessions(c.JWTSecret, c.Secure, now), limiter: auth.NewLimiter(), now: now, load: load}
+	client := cloudflare.New()
 	if len(clients) > 0 {
-		s.cf = clients[0]
+		client = clients[0]
+	}
+	return routes(c, db, now, load, client, syncer.New(db, client, c.CloudflareKey))
+}
+
+func routes(c config.Config, db *sql.DB, now func() time.Time, load func(context.Context) (Dashboard, error), client *cloudflare.Client, sync *syncer.Service) *gin.Engine {
+	s := &server{
+		cfBusy: make(chan struct{}, 1), cf: client, cfKey: c.CloudflareKey, sync: sync, db: db,
+		sessions: auth.NewSessions(c.JWTSecret, c.Secure, now), limiter: auth.NewLimiter(), now: now, load: load,
 	}
 	r := gin.New()
 	r.Use(securityHeaders)
@@ -57,7 +67,7 @@ func newRouter(c config.Config, db *sql.DB, now func() time.Time, load func(cont
 	if err != nil {
 		panic(err)
 	}
-	for _, name := range []string{"app.css", "login.js", "dashboard.js", "cloudflare.js"} {
+	for _, name := range []string{"app.css", "login.js", "panel.js", "dashboard.js", "cloudflare.js", "settings.js"} {
 		r.StaticFileFS("/static/"+name, name, http.FS(static))
 	}
 	r.Use(noStore)
@@ -65,6 +75,12 @@ func newRouter(c config.Config, db *sql.DB, now func() time.Time, load func(cont
 	r.GET("/login", s.loginPage)
 	r.GET("/dashboard", s.requireSession(false), s.dashboardPage)
 	r.GET("/api/dashboard", s.requireSession(true), s.dashboardData)
+	r.GET("/api/dashboard/records", s.requireSession(true), s.dnsRecords)
+	r.POST("/api/dashboard/target", s.requireSession(true), jsonPost(c.Origin), s.saveTarget)
+	r.POST("/api/dashboard/sync", s.requireSession(true), jsonPost(c.Origin), s.syncNow)
+	r.GET("/settings", s.requireSession(false), s.settingsPage)
+	r.GET("/api/settings", s.requireSession(true), s.settingsData)
+	r.POST("/api/settings", s.requireSession(true), jsonPost(c.Origin), s.saveSettings)
 	r.POST("/api/login", jsonPost(c.Origin), s.login)
 	r.POST("/api/logout", jsonPost(c.Origin), s.logout)
 	r.GET("/settings/cloudflare", s.requireSession(false), s.cfPage)

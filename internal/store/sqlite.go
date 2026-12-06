@@ -18,6 +18,9 @@ var schema string
 //go:embed migrations/002_cloudflare.sql
 var cloudflareSchema string
 
+//go:embed migrations/003_sync.sql
+var syncSchema string
+
 func Open(ctx context.Context, path string) (*sql.DB, error) {
 	path, err := filepath.Abs(path)
 	if err != nil {
@@ -53,7 +56,7 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, schema+"\n"+cloudflareSchema); err != nil {
+	if _, err := tx.ExecContext(ctx, schema+"\n"+cloudflareSchema+"\n"+syncSchema); err != nil {
 		return err
 	}
 	return tx.Commit()

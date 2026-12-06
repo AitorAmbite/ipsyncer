@@ -14,8 +14,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/AitorAmbite/ipsyncer/internal/cloudflare"
 	"github.com/AitorAmbite/ipsyncer/internal/config"
 	"github.com/AitorAmbite/ipsyncer/internal/store"
+	"github.com/AitorAmbite/ipsyncer/internal/syncer"
 	"github.com/AitorAmbite/ipsyncer/internal/web"
 )
 
@@ -47,8 +49,22 @@ func run(ctx context.Context, getenv func(string) string, listen func(string, st
 		return fmt.Errorf("escuchar HTTP: %w", err)
 	}
 	defer listener.Close()
+
+	client := cloudflare.New()
+	sync := syncer.New(db, client, cfg.CloudflareKey)
+	workerCtx, stopWorker := context.WithCancel(ctx)
+	workerDone := make(chan struct{})
+	go func() {
+		defer close(workerDone)
+		sync.Run(workerCtx)
+	}()
+	defer func() {
+		stopWorker()
+		<-workerDone
+	}()
+
 	server := &http.Server{
-		Handler: web.New(cfg, db), ReadHeaderTimeout: 5 * time.Second,
+		Handler: web.New(cfg, db, client, sync), ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout: 10 * time.Second, WriteTimeout: 35 * time.Second, IdleTimeout: 60 * time.Second,
 		MaxHeaderBytes: 16 << 10,
 	}
