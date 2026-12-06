@@ -26,7 +26,9 @@ func noStore(c *gin.Context) {
 	c.Next()
 }
 
-func jsonPost(origin string) gin.HandlerFunc {
+func jsonPost(origin string) gin.HandlerFunc { return jsonPostLimit(origin, true) }
+
+func jsonPostLimit(origin string, limited bool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		received := c.GetHeader("Origin")
 		if received == "" {
@@ -43,7 +45,9 @@ func jsonPost(origin string) gin.HandlerFunc {
 			apiError(c, http.StatusBadRequest, "invalid_request", "Se esperaba una solicitud JSON.")
 			return
 		}
-		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 4096)
+		if limited {
+			c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 4096)
+		}
 		c.Next()
 	}
 }

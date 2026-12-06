@@ -1,12 +1,35 @@
-# Revisiones previas a la PR de IpSyncer
+# Revisiones previas a PR — Cloudflare y HTML de tareas
 
-La rama de destino es `main`. Su referencia remota y el ancestro común son `6873be1ccecf84ac30adf60a52a9b732c848862c`. Este era también el SHA de HEAD durante las revisiones. Ambos agentes revisaron los 52 archivos del diff preparado contra esa base, incluidos los cambios locales y los archivos nuevos incorporados al índice. No había cambios fuera del índice. SHA-256 de `git diff --cached --binary 6873be1`, excluido este informe: `eef35ef5fca1030fcaffb2ae636e05f01b9538971ca6308242968bf731c3baac`. La revisión abarca la aplicación, pruebas, dependencias, Docker, scripts, documentación y Spec Kit.
+## Referencias y alcance final
 
-| Revisión independiente | Hallazgos y acciones | Estado final |
-| --- | --- | --- |
-| Código | CODE-001 (media): mostrar el indicador de carga inicial y comprobarlo en Chromium con una respuesta demorada. CODE-002 (baja): separar la configuración local de la de Docker. CODE-003/004 (bajas): normalizar los orígenes que el navegador serializa de otra forma y rechazar IPv4 ambiguos e IPv4 mapeados a IPv6 al arrancar. CODE-005 (baja): documentar los errores HTTP 503 del dashboard y 400 del logout. | Corregidos. La nueva revisión completa no detectó fallos. |
-| Seguridad | SEC-101 (media): limitar a loopback la escucha predeterminada del binario, conservando el puerto interno de Docker y la publicación local de Compose. | Corregido. La nueva revisión completa no detectó fallos. |
+- Destino: `main`, confirmado como rama predeterminada del repositorio en GitHub. La comparación con la base revisada en GitHub devolvió `identical` antes de publicar la rama.
+- Base (merge-base origin/main HEAD): `9158b55b4a4af05c5dbbd91604266857aba351f3`.
+- HEAD revisado: `9158b55b4a4af05c5dbbd91604266857aba351f3`, rama `t3/cloudflare-token-permissions-spec`.
+- Diff revisado: desde esa base a HEAD más contenido preparado, sin preparar y todos los nuevos no ignorados. No había cambios preparados. Son 40 archivos: implementación Cloudflare, pruebas, configuración Docker/entorno, generador HTML y hook, páginas derivadas y documentos Spec Kit. Se excluye únicamente este informe de la revisión recursiva.
+- Identidad del contenido local: SHA-256 `1beb63d0d3dc1c2126bad3c392b688c18c46a20f979c559a62c9af494864a844`. Se calcula sobre JSON UTF-8 de lista ordenada de objetos con claves ordenadas `path` y `sha256` del contenido final de cada archivo (o `deleted`), usando separadores JSON estándar de Python. El SHA de HEAD por sí solo no identifica estos cambios sin commit.
 
-Las revisiones finales verificaron el diff y ejecutaron pruebas Go. El revisor de seguridad también comprobó las sumas con `go mod verify`. La validación local incluyó `go vet ./...`, pruebas con detector de carreras, Chromium y construcción Docker con dos contenedores sobre el mismo volumen. Tras los últimos ajustes de origen se repitieron la puerta de cobertura, las pruebas con detector de carreras de configuración y arranque, y Chromium. La cobertura global final fue **86,89 %**. El último `govulncheck ./...` no encontró vulnerabilidades alcanzables y señaló tres avisos en módulos cuyos símbolos afectados no detectó en uso.
+## Revisiones independientes
 
-Las revisiones independientes son estáticas salvo las comprobaciones Go indicadas. Docker y Chromium fueron verificados por el coordinador en loopback. Los escaneos se limitaron a Go y sus dependencias. No hay defectos pendientes ni riesgos aceptados por excepción. La [evidencia de validación](../specs/001-login-dashboard-jwt/validation.md) detalla las comprobaciones y sus límites.
+Dos agentes distintos hicieron una primera revisión y repitieron ambas revisiones completas sobre el contenido final después de las correcciones. No se editaron archivos durante las revisiones finales.
+
+| Agente | Hallazgo | Corrección y verificación | Estado |
+| --- | --- | --- | --- |
+| review_code_final | CODE-001, media: cambiar de token de cuenta a usuario conservaba y enviaba account_id oculto, provocando rechazo. | Limpiar ID al cambiar y enviar cuenta vacía para user. Regresión Chromium cambia cuenta → usuario, descubre y guarda. | Corregido; revisión final sin fallos detectados. |
+| review_code_final | CODE-002, baja: errores de persistencia devolvían configuration_unavailable en vez del unavailable documentado. | Diferenciar ErrProtection de persistencia y alinear pruebas. Casos de tabla ausente y trigger que impide escritura verifican error sanitizado. | Corregido; revisión final sin fallos detectados. |
+| review_security_final | SEC-001, media: generador podía seguir enlace simbólico de salida y sobrescribir otro archivo accesible. | lstat, rechazo de salida no regular, O_NOFOLLOW/fstat al leer, temporal exclusivo y rename atómico; no seguir directorios simbólicos. Prueba conserva centinela y comprueba idempotencia. | Corregido; revisión final sin fallos detectados. |
+
+No hay defectos pendientes ni riesgos aceptados por excepción. No se emitieron sugerencias opcionales bloqueantes.
+
+## Comprobaciones ejecutadas
+
+- Revisor de código: `go test ./...`, pruebas Node del generador, sintaxis JS, diff --check y comparación en memoria de HTML derivados: correctos.
+- Revisor de seguridad: pruebas Go de Cloudflare/store/config/web, pruebas Node del generador y diff --check: correctos.
+- Coordinador, después de correcciones: suite global con puerta de cobertura **89.92 % (642/714 sentencias)**, mínimo 80 %, salida 0; `go vet ./...`, diff --check y generación HTML: correctos.
+- Coordinador, Chromium: cambio cuenta → usuario, 30 zonas, campo limpio, guardado con advertencia, revalidación y timeout recuperable: correcto, usando respuestas simuladas.
+- El detector de carreras se ejecutó en la fase anterior y no se repitió sobre estas correcciones. No se atribuye esa comprobación al contenido final.
+
+## Límites
+
+No se hicieron llamadas autenticadas reales a Cloudflare ni mutaciones DNS. No se realizó una auditoría actualizada de CVEs. Chromium y Go usaron herramientas/cachés temporales del entorno. Las revisiones no garantizan ausencia de todos los defectos. La automatización del HTML sigue limitada al hook de Claude y al comando explícito, tal como declara README; no existe hook de Codex instalado.
+
+Esta puerta es una instrucción operativa para agentes, no una protección de GitHub o check de CI. La huella de contenido vincula estas revisiones a los archivos aprobados. Cualquier cambio en esos archivos requiere repetir ambas revisiones.

@@ -11,12 +11,16 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/AitorAmbite/ipsyncer/internal/auth"
+	"github.com/AitorAmbite/ipsyncer/internal/cloudflare"
 	"github.com/AitorAmbite/ipsyncer/internal/config"
 	"github.com/AitorAmbite/ipsyncer/internal/store"
 	assets "github.com/AitorAmbite/ipsyncer/web"
 )
 
 type server struct {
+	cfBusy   chan struct{}
+	cf       *cloudflare.Client
+	cfKey    []byte
 	db       *sql.DB
 	sessions *auth.Sessions
 	limiter  *auth.Limiter
@@ -28,8 +32,11 @@ func New(c config.Config, db *sql.DB) http.Handler {
 	return newRouter(c, db, time.Now, emptyDashboard)
 }
 
-func newRouter(c config.Config, db *sql.DB, now func() time.Time, load func(context.Context) (Dashboard, error)) *gin.Engine {
-	s := &server{db: db, sessions: auth.NewSessions(c.JWTSecret, c.Secure, now), limiter: auth.NewLimiter(), now: now, load: load}
+func newRouter(c config.Config, db *sql.DB, now func() time.Time, load func(context.Context) (Dashboard, error), clients ...*cloudflare.Client) *gin.Engine {
+	s := &server{cfBusy: make(chan struct{}, 1), cf: cloudflare.New(), cfKey: c.CloudflareKey, db: db, sessions: auth.NewSessions(c.JWTSecret, c.Secure, now), limiter: auth.NewLimiter(), now: now, load: load}
+	if len(clients) > 0 {
+		s.cf = clients[0]
+	}
 	r := gin.New()
 	r.Use(securityHeaders)
 	// Avoid echoing raw requests or credentials on panic.
@@ -50,7 +57,7 @@ func newRouter(c config.Config, db *sql.DB, now func() time.Time, load func(cont
 	if err != nil {
 		panic(err)
 	}
-	for _, name := range []string{"app.css", "login.js", "dashboard.js"} {
+	for _, name := range []string{"app.css", "login.js", "dashboard.js", "cloudflare.js"} {
 		r.StaticFileFS("/static/"+name, name, http.FS(static))
 	}
 	r.Use(noStore)
@@ -60,6 +67,11 @@ func newRouter(c config.Config, db *sql.DB, now func() time.Time, load func(cont
 	r.GET("/api/dashboard", s.requireSession(true), s.dashboardData)
 	r.POST("/api/login", jsonPost(c.Origin), s.login)
 	r.POST("/api/logout", jsonPost(c.Origin), s.logout)
+	r.GET("/settings/cloudflare", s.requireSession(false), s.cfPage)
+	r.GET("/api/cloudflare", s.requireSession(true), s.cfData)
+	r.POST("/api/cloudflare/zones", s.requireSession(true), jsonPost(c.Origin), s.cfPost)
+	r.POST("/api/cloudflare/configure", s.requireSession(true), jsonPostLimit(c.Origin, false), s.cfPost)
+	r.POST("/api/cloudflare/revalidate", s.requireSession(true), jsonPost(c.Origin), s.cfRevalidate)
 	return r
 }
 

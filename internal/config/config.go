@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/base64"
 	"errors"
 	"net"
 	"net/netip"
@@ -10,6 +11,7 @@ import (
 )
 
 type Config struct {
+	CloudflareKey                                  []byte
 	Addr, DBPath, Origin, JWTSecret, AdminPassword string
 	TrustedProxyIP                                 string
 	Secure                                         bool
@@ -50,6 +52,13 @@ func Load(get func(string) string) (Config, error) {
 	}
 	if len(c.JWTSecret) < 32 || strings.TrimSpace(c.JWTSecret) == "" {
 		return Config{}, errors.New("IPSYNCER_JWT_SECRET requiere al menos 32 bytes aleatorios")
+	}
+	if raw := get("IPSYNCER_CLOUDFLARE_ENCRYPTION_KEY"); raw != "" {
+		key, err := base64.StdEncoding.DecodeString(raw)
+		if err != nil || len(key) != 32 || string(key) == c.JWTSecret {
+			return Config{}, errors.New("IPSYNCER_CLOUDFLARE_ENCRYPTION_KEY debe ser base64 de 32 bytes y distinta de JWT")
+		}
+		c.CloudflareKey = key
 	}
 	if c.TrustedProxyIP != "" {
 		ip, err := netip.ParseAddr(c.TrustedProxyIP)

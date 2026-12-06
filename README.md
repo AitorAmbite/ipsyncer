@@ -44,3 +44,42 @@ Con Docker Compose, ejecuta `docker compose up --build` y abre `http://localhost
 En producción, sirve HTTPS mediante un proxy y configura `IPSYNCER_PUBLIC_ORIGIN` con el origen público exacto, sin barra final. Usa `IPSYNCER_COOKIE_SECURE=true`. Los intentos fallidos se limitan a cinco por IP de conexión en 15 minutos. Para limitar por cliente detrás de un proxy, configura `IPSYNCER_TRUSTED_PROXY_IP` con la IP exacta del proxy que conecta directamente a IpSyncer. Configura el proxy para sobrescribir `X-Forwarded-For` con la IP del cliente. Sin esa configuración, las conexiones que lleguen desde el mismo proxy comparten el límite. La sesión dura una hora y cerrar sesión borra la cookie del navegador. Una copia de un token emitido permanece válida hasta su caducidad.
 
 Ejecuta `sh scripts/check-coverage.sh` para comprobar el mínimo del 80 % de cobertura de sentencias Go. La [guía de validación](specs/001-login-dashboard-jwt/quickstart.md) incluye la prueba del navegador.
+
+### HTML de tareas (sin IA)
+
+`npm run tasks:html` genera `tasks.html` junto a cada `specs/**/tasks.md`
+(también admite `task.md` → `task.html`). El renderizador fijo no usa red,
+modelos ni dependencias npm. Usa la plantilla de revisión de `scripts/tasks-html/`: fases,
+progreso, filtros, etiquetas, comentarios y marcas de revisión locales. Escapa el
+contenido del Markdown; no ejecuta HTML incrustado. Los comentarios y marcas se
+guardan solo en el navegador; no modifican el Markdown ni el estado de las tareas. El mismo contenido y ruta producen los mismos
+bytes, sin fechas de generación. Los HTML son derivados; se edita el Markdown.
+
+Claude dispone del hook de comando en `.claude/settings.json`, tras herramientas
+de escritura o shell; requiere cargar la configuración del proyecto al iniciar
+la sesión. Fuera de ese hook, la conversión se ejecuta con `npm run tasks:html`.
+Actualmente no hay un hook de Codex ni de Spec Kit configurado. No se utiliza
+un observador de archivos ni un proceso permanente.
+Los archivos HTML existentes no se borran si se elimina el Markdown.
+
+### Token de Cloudflare
+
+Entra en **Cloudflare** desde el panel, indica el tipo de token (usuario o cuenta),
+consulta sus zonas, selecciona las que quieres gestionar y pulsa **Comprobar y guardar**.
+No hay máximo de zonas. La comprobación tiene un presupuesto temporal; si no termina,
+se informa de resultado parcial y no se guarda. No se modifica ningún registro DNS.
+
+El token necesita Zone / Zone / Read y Zone / DNS / Edit sobre las zonas elegidas.
+Las consultas permiten verificar credencial y lectura, pero no demostrar edición.
+Si solo falta esa evidencia, el token se guarda con advertencia persistente;
+no se presenta como completamente verificado. Denegaciones u otras incertidumbres
+impiden guardar. Puedes sustituirlo o revalidarlo sin recuperar el secreto guardado.
+No se incluye sincronización ni ejecución periódica.
+
+Configura `IPSYNCER_CLOUDFLARE_ENCRYPTION_KEY` con 32 bytes aleatorios en base64,
+distintos de la clave JWT, y reinicia el proceso o recrea el contenedor. Sin esa
+variable, login y dashboard funcionan y la integración queda deshabilitada.
+No guardes la clave en Git. El token se cifra con AES-256-GCM en SQLite;
+conserva una copia protegida de la clave externa y otra del volumen de datos.
+Perder o sustituir la clave impide descifrar tokens existentes. No hay rotación
+automatizada. La variable está incluida en compose.yaml.
