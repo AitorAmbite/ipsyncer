@@ -13,6 +13,7 @@ const watchedTargets = document.getElementById('watched-targets');
 const targetError = document.getElementById('target-error');
 
 const syncStatus = document.getElementById('sync-status');
+const watchedCount = document.getElementById('watched-count');
 const metrics = {
   'public-ip': 'public_ip',
   'last-check': 'last_check_at',
@@ -150,26 +151,94 @@ async function loadRecords() {
   }
 }
 
-function updateTarget() {
-  watchedTargets.replaceChildren();
-  for (const t of targets) {
-    const item = document.createElement('div');
-    const text = document.createElement('p');
-    text.textContent = t.name + ' · ' + t.zone_name + ' · ' + (statusMessages[t.reason || t.status] || t.status) +
-      (t.checked_at ? ' · ' + new Date(t.checked_at).toLocaleString('es') : '') +
-      (t.manual ? ' · ' + (t.manual === 'queued' ? 'En cola' : 'Comprobando…') : '');
-    item.append(text);
-    for (const [label, action, disabled] of [
-      ['Quitar', () => mutate('/api/dashboard/targets/remove', t), false],
-      ['Sincronizar ahora', () => mutate('/api/dashboard/sync', t), !!t.manual || !!t.reason && t.status !== 'error' || ['record_unavailable','zone_out_of_scope','configuration_unavailable'].includes(t.reason)],
-    ]) {
-      const button = document.createElement('button'); button.type = 'button';
-      button.className = 'panel-button text-[#82c5ff]'; button.textContent = label;
-      button.disabled = saving || disabled; button.addEventListener('click', action); item.append(button);
-    }
-    watchedTargets.append(item);
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const ICONS = {
+  sync: 'M20 11a8 8 0 0 0-14.9-3M4 5v3.5h3.5M4 13a8 8 0 0 0 14.9 3M20 19v-3.5h-3.5',
+  del: 'M4 7h16M10 11v6m4-6v6M6 7l1 12h10l1-12M9 7V4h6v3',
+};
+
+function icon(name, spin) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  for (const [k, v] of Object.entries({viewBox: '0 0 24 24', width: 16, height: 16, fill: 'none', stroke: 'currentColor',
+    'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true'})) svg.setAttribute(k, v);
+  if (spin) svg.classList.add('animate-spin');
+  const path = document.createElementNS(SVG_NS, 'path');
+  path.setAttribute('d', ICONS[name]);
+  svg.append(path);
+  return svg;
+}
+
+function targetTone(t) {
+  if (t.manual) return 'busy';
+  if (t.status === 'error' || ['record_unavailable', 'zone_out_of_scope', 'configuration_unavailable'].includes(t.reason)) return 'error';
+  if (t.status === 'unchanged' || t.status === 'updated') return 'ok';
+  return 'idle';
+}
+
+function targetRow(t) {
+  const tone = targetTone(t);
+  const row = document.createElement('div');
+  row.className = 'target-row';
+  const info = document.createElement('div');
+  info.className = 'flex min-w-0 gap-3.5';
+  const dot = document.createElement('span');
+  dot.className = 'target-dot';
+  dot.dataset.tone = tone;
+  dot.setAttribute('aria-hidden', 'true');
+  const body = document.createElement('div');
+  body.className = 'min-w-0';
+  const title = document.createElement('p');
+  title.className = 'flex flex-wrap items-baseline gap-x-2.5 gap-y-1';
+  const name = document.createElement('span');
+  name.className = 'font-mono text-[15px] font-semibold wrap-anywhere';
+  name.textContent = t.name;
+  const zoneTag = document.createElement('span');
+  zoneTag.className = 'rounded-xs border border-[#26364f] px-2 py-0.5 text-xs text-[#93a4bd]';
+  zoneTag.textContent = t.zone_name;
+  title.append(name, zoneTag);
+  const msg = document.createElement('p');
+  msg.className = 'target-msg mt-1 text-[13px]';
+  msg.dataset.tone = tone;
+  msg.textContent = t.manual ? (t.manual === 'queued' ? 'En cola…' : 'Comprobando…') :
+    (statusMessages[t.reason || t.status] || t.status);
+  body.append(title, msg);
+  if (t.checked_at) {
+    const when = document.createElement('p');
+    when.className = 'mt-0.5 text-xs text-[#8596b0]';
+    when.textContent = 'Última comprobación: ' + new Date(t.checked_at).toLocaleString('es');
+    body.append(when);
   }
-  if (!targets.length) watchedTargets.textContent = 'Ningún registro vigilado';
+  info.append(dot, body);
+  const actions = document.createElement('div');
+  actions.className = 'flex shrink-0 gap-2';
+  const syncDisabled = !!t.manual || (!!t.reason && t.status !== 'error') ||
+    ['record_unavailable', 'zone_out_of_scope', 'configuration_unavailable'].includes(t.reason);
+  for (const [label, kind, cls, action, disabled] of [
+    ['Sincronizar ahora', 'sync', 'target-btn-sync', () => mutate('/api/dashboard/sync', t), syncDisabled],
+    ['Quitar', 'del', 'target-btn-del', () => mutate('/api/dashboard/targets/remove', t), false],
+  ]) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'target-btn ' + cls;
+    button.append(icon(kind, kind === 'sync' && !!t.manual), label);
+    button.setAttribute('aria-label', label + ' ' + t.name);
+    button.disabled = saving || disabled;
+    button.addEventListener('click', action);
+    actions.append(button);
+  }
+  row.append(info, actions);
+  return row;
+}
+
+function updateTarget() {
+  watchedTargets.replaceChildren(...targets.map(targetRow));
+  watchedCount.textContent = targets.length + (targets.length === 1 ? ' registro' : ' registros');
+  if (!targets.length) {
+    const empty = document.createElement('p');
+    empty.className = 'p-6 text-[#93a4bd]';
+    empty.textContent = 'Ningún registro vigilado';
+    watchedTargets.append(empty);
+  }
   renderRows();
 }
 
@@ -190,6 +259,7 @@ async function loadSummary(initial = false) {
     targets = data.targets || [];
     collectionRevision = data.collection_revision;
     syncStatus.textContent = 'Errores: ' + data.error_count + (data.cycle?.status === 'running' ? ' · Comprobación en curso' : '');
+    syncStatus.dataset.tone = data.error_count > 0 ? 'error' : 'ok';
     const updatedZones = data.zones || [];
     const zonesChanged = JSON.stringify(zones) !== JSON.stringify(updatedZones);
     const initializeCatalog = initial || !catalogInitialized;
