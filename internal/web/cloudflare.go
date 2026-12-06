@@ -124,7 +124,7 @@ func (s *server) cfPost(c *gin.Context) {
 	zones, r := s.cf.Validate(ctx, req.Credential, req.IDs)
 	saved := false
 	if r.Savable() {
-		err = store.SaveCloudflare(ctx, s.db, s.cfKey, req.Credential, zones, r, *req.Version)
+		err = s.sync.SaveCloudflare(ctx, req.Credential, zones, r, *req.Version)
 		if err != nil {
 			s.cfError(c, err)
 			return
@@ -178,7 +178,7 @@ func (s *server) cfRevalidate(c *gin.Context) {
 	_, r := s.cf.Validate(ctx, cloudflare.Credential{Token: token, Kind: cfg.Kind, Account: cfg.Account}, ids)
 	r.Scope = "stored"
 	r.Version = cfg.Version + 1
-	if err = store.UpdateCloudflareValidation(ctx, s.db, r, cfg.Version); err != nil {
+	if err = s.sync.UpdateCloudflareValidation(ctx, r, cfg.Version); err != nil {
 		s.cfError(c, err)
 		return
 	}

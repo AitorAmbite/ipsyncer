@@ -99,6 +99,13 @@ func SaveCloudflare(ctx context.Context, db *sql.DB, key []byte, cred cloudflare
 	if n != 1 {
 		return ErrConflict
 	}
+	_, e = tx.ExecContext(ctx, `UPDATE sync_config SET target_invalid_reason='zone_out_of_scope',
+		target_revision=target_revision+1, schedule_revision=schedule_revision+1
+		WHERE id=1 AND zone_id IS NOT NULL AND target_invalid_reason<>'zone_out_of_scope'
+		AND NOT EXISTS (SELECT 1 FROM json_each(?) WHERE json_extract(value,'$.id')=sync_config.zone_id)`, string(zs))
+	if e != nil {
+		return e
+	}
 	return tx.Commit()
 }
 func UpdateCloudflareValidation(ctx context.Context, db *sql.DB, r cloudflare.Result, version int64) error {
@@ -108,16 +115,20 @@ func UpdateCloudflareValidation(ctx context.Context, db *sql.DB, r cloudflare.Re
 	if e != nil {
 		return e
 	}
-	result, e := db.ExecContext(ctx, "UPDATE cloudflare_config SET version=version+1,validation_json=? WHERE id=1 AND version=?", string(raw), version)
+	tx, e := db.BeginTx(ctx, nil)
 	if e != nil {
 		return e
 	}
-	n, e := result.RowsAffected()
+	defer tx.Rollback()
+	updated, e := changed(tx.ExecContext(ctx, "UPDATE cloudflare_config SET version=version+1,validation_json=? WHERE id=1 AND version=?", string(raw), version))
 	if e != nil {
 		return e
 	}
-	if n != 1 {
+	if !updated {
 		return ErrConflict
 	}
-	return nil
+	if _, e = tx.ExecContext(ctx, "UPDATE sync_result SET cloudflare_version=? WHERE id=1 AND cloudflare_version=?", version+1, version); e != nil {
+		return e
+	}
+	return tx.Commit()
 }

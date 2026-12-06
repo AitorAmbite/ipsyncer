@@ -18,6 +18,9 @@ func (s *server) dashboardPage(c *gin.Context) {
 
 func (s *server) dashboardData(c *gin.Context) {
 	data, err := s.load(c.Request.Context())
+	if err == nil {
+		err = s.loadSyncDashboard(c.Request.Context(), &data)
+	}
 	if err != nil {
 		apiError(c, http.StatusServiceUnavailable, "unavailable", "No se pudieron consultar los registros DNS.")
 		return

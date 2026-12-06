@@ -35,7 +35,7 @@ Referencias: [Spec Kit](https://github.com/github/spec-kit), [subagentes de Clau
 
 ## Ejecutar IpSyncer
 
-La aplicación sirve el login en `/login` y el panel privado en `/dashboard`. El panel muestra los estados vacíos mientras no haya una fuente de registros DNS.
+La aplicación sirve el login en `/login` y el panel privado en `/dashboard`. El panel lista registros A cuando la integración de Cloudflare tiene zonas configuradas.
 
 Para probar localmente, copia `.env.example` a `.env` y proporciona una clave de firma aleatoria de al menos 32 bytes (por ejemplo, con `openssl rand -hex 32`) y una contraseña inicial para `admin`. Mantén ambos valores fuera de Git. La contraseña inicial debe ocupar entre 1 y 72 bytes. IpSyncer crea la cuenta al primer arranque y guarda su hash en SQLite. Tras el alta puedes retirar `IPSYNCER_ADMIN_PASSWORD`. Los reinicios conservan la cuenta y su contraseña aunque se proporcione otro valor.
 
@@ -74,7 +74,7 @@ Las consultas permiten verificar credencial y lectura, pero no demostrar edició
 Si solo falta esa evidencia, el token se guarda con advertencia persistente;
 no se presenta como completamente verificado. Denegaciones u otras incertidumbres
 impiden guardar. Puedes sustituirlo o revalidarlo sin recuperar el secreto guardado.
-No se incluye sincronización ni ejecución periódica.
+Esta comprobación del token no ejecuta la sincronización.
 
 Configura `IPSYNCER_CLOUDFLARE_ENCRYPTION_KEY` con 32 bytes aleatorios en base64,
 distintos de la clave JWT, y reinicia el proceso o recrea el contenedor. Sin esa
@@ -83,3 +83,25 @@ No guardes la clave en Git. El token se cifra con AES-256-GCM en SQLite;
 conserva una copia protegida de la clave externa y otra del volumen de datos.
 Perder o sustituir la clave impide descifrar tokens existentes. No hay rotación
 automatizada. La variable está incluida en compose.yaml.
+
+### Sincronización de un dominio
+
+En **Registros DNS**, elige una zona, localiza un registro A existente y pulsa
+**Vigilar**. Esta versión vigila un solo registro IPv4. Puedes sustituirlo por
+otro o pulsar **Quitar destino** para detener la vigilancia. Pulsa **Sincronizar ahora** para
+adelantar una comprobación con el mismo worker y ver su resultado en el panel.
+
+En **Ajustes**, guarda el intervalo en minutos enteros positivos. El valor
+inicial es cinco minutos. El intervalo y el destino se guardan en SQLite y
+persisten en el volumen de Docker. Al elegir un destino válido, arrancar
+IpSyncer o cambiar el intervalo, el worker inicia una comprobación en cuanto
+queda libre. Después espera el intervalo entre el final de una comprobación y
+el comienzo de la siguiente.
+
+IpSyncer consulta `https://api.ipify.org` desde el servidor para obtener su IPv4
+de salida. Si es distinta del contenido del registro, el worker envía a Cloudflare
+una actualización de ese campo. La primera comprobación puede actualizar el
+registro inmediatamente. El panel muestra la última comprobación y distingue
+espera, coincidencia, actualización y errores. La advertencia del token describe
+la validación previa. Una actualización confirmada en el panel demuestra que
+Cloudflare aceptó esa escritura para el registro seleccionado.

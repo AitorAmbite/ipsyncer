@@ -7,3 +7,14 @@
   :focus-visible { outline: 2px solid #65b5ff; outline-offset: 3px; }
   [hidden] { display: none !important; }
 }
+
+@layer components {
+  .panel-shell { @apply min-h-dvh lg:grid lg:grid-cols-[240px_minmax(0,1fr)]; }
+  .panel-main { @apply min-w-0 space-y-6 p-4 sm:p-8; }
+  .panel-heading { @apply text-[26px] font-semibold tracking-tight; }
+  .panel-card { @apply min-w-0 rounded-xs border border-[#1d2a3f] bg-[#101826]; }
+  .panel-field { @apply min-h-11 min-w-0 max-w-full rounded-xs border border-[#26364f] bg-[#0a0f1a] px-3 scheme-dark; }
+  .panel-button { @apply min-h-11 rounded-xs border border-[#2a3c5b] px-4 enabled:hover:bg-[#122745] disabled:opacity-65; }
+  .panel-nav-link { @apply flex min-h-11 items-center gap-2 rounded-xs border border-transparent px-3 font-medium text-[#93a4bd] hover:bg-[#122745] hover:text-[#82c5ff]; }
+  .panel-nav-link[aria-current="page"] { @apply border-[#24426e] bg-[#122745] text-[#82c5ff]; }
+}

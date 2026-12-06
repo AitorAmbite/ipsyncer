@@ -1,0 +1,27 @@
+{{template "head" .}}
+<body class="min-h-dvh text-sm">
+  <div id="private-panel" class="panel-shell">
+    {{template "panel-sidebar" "settings"}}
+    <main class="panel-main">
+      <h1 class="panel-heading">Ajustes</h1>
+      <section aria-labelledby="settings-sync-title" class="panel-card max-w-2xl">
+        <h2 id="settings-sync-title" class="border-b border-[#1d2a3f] px-4 py-3 font-medium">Sincronización DNS</h2>
+        <form id="sync-settings" class="space-y-4 p-4">
+          <label for="interval-minutes" class="grid max-w-xs gap-1.5 font-medium">
+            Intervalo de comprobación en minutos
+            <input id="interval-minutes" class="panel-field" type="number" min="1" max="{{.MaxInterval}}" step="1" required disabled>
+          </label>
+          <p class="text-[#93a4bd]">Al cambiar el intervalo, la siguiente comprobación empezará cuando el worker quede libre.</p>
+          <button id="save-settings" type="submit" class="panel-button font-medium text-[#82c5ff]" disabled>Guardar intervalo</button>
+          <p id="settings-status" role="status" class="text-[#93a4bd] empty:hidden"></p>
+          <p id="settings-error" role="alert" class="text-[#ff9a9a] empty:hidden"></p>
+          <button id="retry-settings" type="button" class="panel-button text-[#82c5ff]" hidden>Reintentar</button>
+          <noscript><p class="text-[#ff9a9a]">Activa JavaScript para cambiar el intervalo.</p></noscript>
+        </form>
+      </section>
+    </main>
+  </div>
+  <script src="/static/panel.js" defer></script>
+  <script src="/static/settings.js" defer></script>
+</body>
+</html>

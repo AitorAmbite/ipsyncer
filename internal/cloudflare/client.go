@@ -1,6 +1,7 @@
 package cloudflare
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -61,36 +62,45 @@ type envelope struct {
 	} `json:"result_info"`
 }
 
-func (c *Client) get(ctx context.Context, token, p string) (envelope, string) {
-	var out envelope
-	req, err := http.NewRequestWithContext(ctx, "GET", "https://api.cloudflare.com/client/v4"+p, nil)
-	if err != nil {
+func (c *Client) get(ctx context.Context, token, path string) (envelope, string) {
+	out, err := c.request(ctx, http.MethodGet, token, path, nil)
+	switch {
+	case err == nil:
+		return out, ""
+	case err.Status == http.StatusUnauthorized:
+		return out, "invalid"
+	case err.Status == http.StatusForbidden:
+		return out, "denied"
+	default:
 		return out, "temporary"
+	}
+}
+
+func (c *Client) request(ctx context.Context, method, token, path string, body []byte) (envelope, *APIError) {
+	var out envelope
+	req, err := http.NewRequestWithContext(ctx, method, "https://api.cloudflare.com/client/v4"+path, bytes.NewReader(body))
+	if err != nil {
+		return out, &APIError{}
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		return out, "temporary"
+		return out, &APIError{}
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode == 401 {
-		return out, "invalid"
-	}
-	if resp.StatusCode == 403 {
-		return out, "denied"
-	}
-	if resp.StatusCode != 200 {
-		return out, "temporary"
+	if resp.StatusCode != http.StatusOK {
+		return out, &APIError{Status: resp.StatusCode, RetryAfter: parseRetryAfter(resp.Header.Get("Retry-After"))}
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, (1<<20)+1))
-	if err != nil || len(data) > 1<<20 {
-		return out, "temporary"
+	if err != nil || len(data) > 1<<20 || json.Unmarshal(data, &out) != nil || !out.Success {
+		return out, &APIError{}
 	}
-	if json.Unmarshal(data, &out) != nil || !out.Success {
-		return out, "temporary"
-	}
-	return out, ""
+	return out, nil
 }
+
 func check(cap, zone, code string) Check {
 	x := Check{Capability: cap, ZoneID: zone, Code: code, Status: "verified", Message: "Verificado"}
 	switch code {
