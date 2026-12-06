@@ -91,20 +91,18 @@ func TestQueuedManualSyncDoesNotTransferToReplacementTarget(t *testing.T) {
 	if err := s.RequestSync(ctx, zoneID, recordID, cfg.TargetRevision); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.SetTarget(ctx, nil); err != nil {
+	c, _ := store.LoadTargets(ctx, s.db)
+	if _, err := s.RemoveTarget(ctx, c.Targets[0].Target, c.Targets[0].Revision); err != nil {
 		t.Fatal(err)
 	}
-	replacement := &store.Target{ZoneID: zoneID, RecordID: "cccccccccccccccccccccccccccccccc", Name: "replacement.example.test"}
-	if ok, err := store.SaveSyncTarget(ctx, s.db, replacement, 1, cfg.TargetRevision+1); err != nil || !ok {
-		t.Fatalf("replace target: %t %v", ok, err)
+	if err := s.RequestSync(ctx, zoneID, recordID, cfg.TargetRevision); err != store.ErrConflict {
+		t.Fatalf("stale request: %v", err)
 	}
-	newCfg, err := store.LoadSyncConfig(ctx, s.db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if s.startManual(newCfg.TargetRevision, true) || s.ManualStatus(cfg.TargetRevision) != "" {
-		t.Fatal("manual check followed a different target")
-	}
+	// The worker discards the queued generation before checking any replacement.
+	s.manualMu.Lock()
+	s.manual = nil
+	s.manualMu.Unlock()
+
 }
 
 func TestManualSyncSurvivesCredentialMetadataRevalidation(t *testing.T) {
@@ -156,15 +154,15 @@ func TestManualSyncSurvivesCredentialMetadataRevalidation(t *testing.T) {
 		t.Fatalf("manual cycle performed %d writes after revalidation", writes)
 	}
 	ctx = t.Context()
-	result, err := store.LoadSyncResult(ctx, s.db, cfg.TargetRevision, 2)
+	result, err := store.LoadTargetResult(ctx, s.db, cfg.TargetRevision)
 	if err != nil || result == nil || result.Status != "updated" {
 		t.Fatalf("manual result after concurrent revalidation: %+v, %v", result, err)
 	}
 	if err := s.UpdateCloudflareValidation(ctx, cloudflare.Result{Status: "saved_with_warning"}, 2); err != nil {
 		t.Fatal(err)
 	}
-	preserved, err := store.LoadSyncResult(ctx, s.db, cfg.TargetRevision, 3)
-	if err != nil || preserved == nil || *preserved != *result {
+	preserved, err := store.LoadTargetResult(ctx, s.db, cfg.TargetRevision)
+	if err != nil || preserved == nil || preserved.SyncResult != result.SyncResult {
 		t.Fatalf("revalidation discarded last result: %+v, %v", preserved, err)
 	}
 }

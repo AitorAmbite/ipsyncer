@@ -1,9 +1,7 @@
 package web
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -43,43 +41,6 @@ func (s *server) dnsRecords(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"records": rows, "page": page, "total_pages": pages})
 }
 
-func (s *server) saveTarget(c *gin.Context) {
-	var req struct {
-		Target json.RawMessage `json:"target"`
-	}
-	if !readJSON(c, &req) {
-		return
-	}
-	var fromUser *struct {
-		ZoneID       string `json:"zone_id"`
-		RecordID     string `json:"record_id"`
-		ExpectedName string `json:"expected_name"`
-	}
-	decoder := json.NewDecoder(bytes.NewReader(req.Target))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&fromUser); err != nil {
-		apiError(c, http.StatusBadRequest, "invalid_request", "El destino no es válido.")
-		return
-	}
-	var target *store.Target
-	if fromUser != nil {
-		if !cloudflare.ValidID(fromUser.ZoneID) || !cloudflare.ValidID(fromUser.RecordID) ||
-			strings.TrimSpace(fromUser.ExpectedName) == "" || len(fromUser.ExpectedName) > 255 {
-			apiError(c, http.StatusBadRequest, "invalid_request", "La zona o el registro no son válidos.")
-			return
-		}
-		target = &store.Target{ZoneID: fromUser.ZoneID, RecordID: fromUser.RecordID, Name: fromUser.ExpectedName}
-	}
-	ctx, cancel := context.WithTimeout(c.Request.Context(), 28*time.Second)
-	defer cancel()
-	target, err := s.sync.SetTarget(ctx, target)
-	if err != nil {
-		syncError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"target": target})
-}
-
 func (s *server) syncNow(c *gin.Context) {
 	var req struct {
 		ZoneID   string `json:"zone_id"`
@@ -103,6 +64,8 @@ func (s *server) syncNow(c *gin.Context) {
 func syncError(c *gin.Context, err error) {
 	var provider *cloudflare.APIError
 	switch {
+	case errors.Is(err, syncer.ErrManualBusy):
+		apiError(c, 409, "manual_busy", "Hay otra comprobación manual pendiente.")
 	case errors.Is(err, syncer.ErrNotConfigured):
 		apiError(c, http.StatusConflict, "not_configured", "Configura primero la integración de Cloudflare.")
 	case errors.Is(err, syncer.ErrNoSyncTarget):

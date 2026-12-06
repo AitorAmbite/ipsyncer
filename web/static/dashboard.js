@@ -9,9 +9,9 @@ const pagination = document.getElementById('pagination');
 const previous = document.getElementById('prev-page');
 const next = document.getElementById('next-page');
 const pageStatus = document.getElementById('page-status');
-const clearTarget = document.getElementById('clear-target');
+const watchedTargets = document.getElementById('watched-targets');
 const targetError = document.getElementById('target-error');
-const syncNow = document.getElementById('sync-now');
+
 const syncStatus = document.getElementById('sync-status');
 const metrics = {
   'public-ip': 'public_ip',
@@ -35,8 +35,8 @@ const statusMessages = {
   temporary: 'No se pudo completar la comprobación.',
 };
 let zones = [];
-let target;
-let sync;
+let targets = [];
+let collectionRevision = 0;
 let catalogInitialized = false;
 let records = [];
 let page = 1;
@@ -71,7 +71,7 @@ function showRecordsStatus(message, action) {
 }
 
 function isTarget(row) {
-  return target?.zone_id === row.zone_id && target.record_id === row.id;
+  return targets.find(t => t.zone_id === row.zone_id && t.record_id === row.id);
 }
 
 function renderRows() {
@@ -80,7 +80,7 @@ function renderRows() {
     const tr = rows.insertRow();
     tr.className = 'border-b border-[#1d2a3f]';
     const current = isTarget(row);
-    const blocked = current && ['record_unavailable', 'zone_out_of_scope'].includes(sync?.reason);
+    const blocked = current && ['record_unavailable', 'zone_out_of_scope'].includes(current.reason);
     const action = tr.insertCell();
     action.className = 'p-3';
     const button = document.createElement('button');
@@ -90,13 +90,13 @@ function renderRows() {
     button.setAttribute('aria-label', button.textContent + ' ' + row.name);
     button.disabled = saving || (current && !blocked);
     button.addEventListener('click', () => saveTarget({
-      zone_id: row.zone_id, record_id: row.id, expected_name: row.name,
+      zone_id: row.zone_id, record_id: row.id, expected_name: row.name, target_revision: current?.target_revision,
     }));
     action.append(button);
     const values = [
       row.name, row.type, row.content,
       row.proxied == null ? null : row.proxied ? 'Sí' : 'No',
-      row.ttl === 1 ? 'Auto' : row.ttl, current ? statusMessages[sync?.reason || sync?.status] : null,
+      row.ttl === 1 ? 'Auto' : row.ttl, current ? statusMessages[current.reason || current.status] : null,
     ];
     values.forEach((value, index) => {
       const cell = tr.insertCell();
@@ -151,23 +151,26 @@ async function loadRecords() {
 }
 
 function updateTarget() {
-  const zoneName = zones.find(item => item.id === target?.zone_id)?.name;
-  document.getElementById('sync-target').textContent = target
-    ? target.name + (zoneName ? ' · ' + zoneName : '') : 'Ningún registro seleccionado';
-  updateSyncAction();
-  clearTarget.hidden = !target;
-  clearTarget.disabled = saving;
+  watchedTargets.replaceChildren();
+  for (const t of targets) {
+    const item = document.createElement('div');
+    const text = document.createElement('p');
+    text.textContent = t.name + ' · ' + t.zone_name + ' · ' + (statusMessages[t.reason || t.status] || t.status) +
+      (t.checked_at ? ' · ' + new Date(t.checked_at).toLocaleString('es') : '') +
+      (t.manual ? ' · ' + (t.manual === 'queued' ? 'En cola' : 'Comprobando…') : '');
+    item.append(text);
+    for (const [label, action, disabled] of [
+      ['Quitar', () => mutate('/api/dashboard/targets/remove', t), false],
+      ['Sincronizar ahora', () => mutate('/api/dashboard/sync', t), !!t.manual || !!t.reason && t.status !== 'error' || ['record_unavailable','zone_out_of_scope','configuration_unavailable'].includes(t.reason)],
+    ]) {
+      const button = document.createElement('button'); button.type = 'button';
+      button.className = 'panel-button text-[#82c5ff]'; button.textContent = label;
+      button.disabled = saving || disabled; button.addEventListener('click', action); item.append(button);
+    }
+    watchedTargets.append(item);
+  }
+  if (!targets.length) watchedTargets.textContent = 'Ningún registro vigilado';
   renderRows();
-}
-
-function updateSyncAction() {
-  const manual = sync?.manual;
-  syncNow.disabled = !target || !sync?.target_revision || saving || requestingSync || !!manual ||
-    ['record_unavailable', 'zone_out_of_scope', 'configuration_unavailable'].includes(sync?.reason);
-  if (requestingSync) syncStatus.textContent = 'Solicitando comprobación…';
-  else if (manual === 'queued') syncStatus.textContent = 'Comprobación manual en cola.';
-  else if (manual === 'running') syncStatus.textContent = 'Comprobando la IP pública y el registro DNS…';
-  else syncStatus.textContent = statusMessages[sync?.reason || sync?.status] || statusMessages.target_required;
 }
 
 async function loadSummary(initial = false) {
@@ -183,11 +186,10 @@ async function loadSummary(initial = false) {
       if (key === 'last_check_at' && value) value = new Date(value).toLocaleString('es');
       document.getElementById(id).textContent = value ?? 'Sin datos';
     }
-    const statusChanged = JSON.stringify([target, sync?.status, sync?.reason]) !==
-      JSON.stringify([data.target, data.sync?.status, data.sync?.reason]);
-    const recordUpdated = data.sync?.status === 'updated' && data.sync.checked_at !== sync?.checked_at;
-    target = data.target;
-    sync = data.sync;
+    const recordUpdated = JSON.stringify(targets) !== JSON.stringify(data.targets);
+    targets = data.targets || [];
+    collectionRevision = data.collection_revision;
+    syncStatus.textContent = 'Errores: ' + data.error_count + (data.cycle?.status === 'running' ? ' · Comprobación en curso' : '');
     const updatedZones = data.zones || [];
     const zonesChanged = JSON.stringify(zones) !== JSON.stringify(updatedZones);
     const initializeCatalog = initial || !catalogInitialized;
@@ -197,16 +199,15 @@ async function loadSummary(initial = false) {
       zones = updatedZones;
       zone.replaceChildren(...zones.map(item => new Option(item.name, item.id)));
       if (zones.some(item => item.id === selected)) zone.value = selected;
-      else if (zones.some(item => item.id === target?.zone_id)) zone.value = target.zone_id;
+
       if (!zones.length) zone.add(new Option('Sin zonas disponibles', ''));
       zone.disabled = search.disabled = !zones.length;
       page = 1;
       void loadRecords();
-    } else if (recordUpdated && target?.zone_id === zone.value && (listLoading || records.some(isTarget))) {
+    } else if (recordUpdated && records.some(isTarget)) {
       void loadRecords();
     }
-    if (initializeCatalog || zonesChanged || statusChanged) updateTarget();
-    else updateSyncAction();
+    updateTarget();
   } catch {
     if (!controller.signal.aborted) {
       syncStatus.textContent = 'No se pudo consultar el estado de sincronización.';
@@ -221,56 +222,24 @@ async function loadSummary(initial = false) {
   }
 }
 
-async function requestSync() {
-  if (syncNow.disabled) return;
-  const {zone_id, record_id} = target;
-  const {target_revision} = sync;
-  requestingSync = true;
-  targetError.textContent = '';
-  updateSyncAction();
-  try {
-    const data = await request('/api/dashboard/sync', {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({zone_id, record_id, target_revision}),
-    });
-    if (data && !leaving) {
-      if (sync?.target_revision === target_revision) {
-        sync = {...sync, manual: 'queued'};
-      }
-      await loadSummary();
-    }
-  } catch (error) {
-    targetError.textContent = error.message || 'No se pudo solicitar la sincronización.';
-    if (!leaving) await loadSummary();
-  } finally {
-    requestingSync = false;
-    if (!leaving) updateSyncAction();
-  }
-}
-
-async function saveTarget(selection) {
+async function mutate(path, selection) {
   if (saving) return;
-  summaryRequest?.abort();
   saving = true;
   targetError.textContent = '';
   updateTarget();
   try {
-    const data = await request('/api/dashboard/target', {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({target: selection}),
-    });
-    if (!data) return;
-    target = data.target;
-    sync = selection ? {status: 'waiting'} : null;
-    await loadSummary();
+    const body = path.endsWith('/add') ? {...selection, collection_revision: collectionRevision} :
+      {zone_id: selection.zone_id, record_id: selection.record_id, target_revision: selection.target_revision};
+    await request(path, {method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body)});
   } catch (error) {
-    targetError.textContent = error.message || 'No se pudo guardar el destino.';
-    await loadSummary();
+    targetError.textContent = error.message || 'No se pudo completar la operación.';
   } finally {
     saving = false;
-    if (!leaving) updateTarget();
+    await loadSummary();
+    updateTarget();
   }
 }
+function saveTarget(selection) { return mutate('/api/dashboard/targets/add', selection); }
 
 search.addEventListener('input', () => {
   clearTimeout(searchTimer);
@@ -285,8 +254,6 @@ zone.addEventListener('change', () => { page = 1; loadRecords(); });
 previous.addEventListener('click', () => { page--; loadRecords(); });
 next.addEventListener('click', () => { page++; loadRecords(); });
 retry.addEventListener('click', () => retryAction?.());
-syncNow.addEventListener('click', requestSync);
-clearTarget.addEventListener('click', () => saveTarget(null));
 window.addEventListener('pagehide', () => {
   leaving = true;
   summaryRequest?.abort();
@@ -302,6 +269,6 @@ window.addEventListener('pageshow', event => {
 });
 setInterval(() => {
   if (!leaving && !saving && !requestingSync && !summaryRequest && !document.hidden &&
-      (sync?.manual || Date.now() - lastSummaryRequest >= 15000)) loadSummary();
+      (targets.some(t => t.manual) || Date.now() - lastSummaryRequest >= 15000)) loadSummary();
 }, 1500);
 loadSummary(true);

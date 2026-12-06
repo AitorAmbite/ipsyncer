@@ -27,3 +27,7 @@ Esta puerta es una instrucción para los agentes. No es una protección técnica
 ## Flujo conversacional
 
 El usuario no necesita escribir comandos. Interpreta su intención, selecciona el rol y ejecuta el flujo apropiado. Conserva el estado en los artefactos de Spec Kit y consulta esos archivos al reanudar. Pregunta solo por decisiones necesarias que no estén resueltas en el proyecto. No inventes requisitos, tecnología ni aprobaciones. No crees commits, publiques ni despliegues sin autorización para esa acción.
+
+## HTML de tareas obligatorio
+
+Siempre que crees o actualices un `tasks.md` o `task.md`, incluido marcar tareas completadas, ejecuta `npm run tasks:html` antes de terminar. Comprueba que el HTML correspondiente existe y enlázalo en la respuesta final. El Markdown es la fuente de verdad; genera el HTML con el renderizador del repositorio, sin editarlo a mano.

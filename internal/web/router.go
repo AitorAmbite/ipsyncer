@@ -79,7 +79,11 @@ func routes(c config.Config, db *sql.DB, now func() time.Time, load func(context
 	r.GET("/dashboard", s.requireSession(false), s.dashboardPage)
 	r.GET("/api/dashboard", s.requireSession(true), s.dashboardData)
 	r.GET("/api/dashboard/records", s.requireSession(true), s.dnsRecords)
-	r.POST("/api/dashboard/target", s.requireSession(true), jsonPost(c.Origin), s.saveTarget)
+	r.POST("/api/dashboard/target", s.requireSession(true), jsonPost(c.Origin), func(c *gin.Context) {
+		apiError(c, http.StatusGone, "endpoint_retired", "Recarga el panel para gestionar destinos individualmente.")
+	})
+	r.POST("/api/dashboard/targets/add", s.requireSession(true), jsonPost(c.Origin), s.addWatchedTarget)
+	r.POST("/api/dashboard/targets/remove", s.requireSession(true), jsonPost(c.Origin), s.removeWatchedTarget)
 	r.POST("/api/dashboard/sync", s.requireSession(true), jsonPost(c.Origin), s.syncNow)
 	r.GET("/settings", s.requireSession(false), s.settingsPage)
 	r.GET("/api/settings", s.requireSession(true), s.settingsData)

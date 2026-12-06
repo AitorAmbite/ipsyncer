@@ -24,7 +24,7 @@ type CloudflareConfig struct {
 	Nonce      []byte            `json:"-"`
 }
 
-func LoadCloudflare(ctx context.Context, db *sql.DB) (CloudflareConfig, error) {
+func LoadCloudflare(ctx context.Context, db queryReader) (CloudflareConfig, error) {
 	var c CloudflareConfig
 	var zones, validation string
 	err := db.QueryRowContext(ctx, "SELECT version,token_kind,account_id,ciphertext,nonce,zones_json,validation_json FROM cloudflare_config WHERE id=1").Scan(&c.Version, &c.Kind, &c.Account, &c.Ciphertext, &c.Nonce, &zones, &validation)
@@ -99,13 +99,15 @@ func SaveCloudflare(ctx context.Context, db *sql.DB, key []byte, cred cloudflare
 	if n != 1 {
 		return ErrConflict
 	}
-	_, e = tx.ExecContext(ctx, `UPDATE sync_config SET target_invalid_reason='zone_out_of_scope',
-		target_revision=target_revision+1, schedule_revision=schedule_revision+1
-		WHERE id=1 AND zone_id IS NOT NULL AND target_invalid_reason<>'zone_out_of_scope'
-		AND NOT EXISTS (SELECT 1 FROM json_each(?) WHERE json_extract(value,'$.id')=sync_config.zone_id)`, string(zs))
+	_, e = tx.ExecContext(ctx, `UPDATE sync_targets SET invalid_reason='zone_out_of_scope'
+ WHERE invalid_reason<>'zone_out_of_scope' AND NOT EXISTS(SELECT 1 FROM json_each(?) WHERE json_extract(value,'$.id')=sync_targets.zone_id)`, string(zs))
 	if e != nil {
 		return e
 	}
+	if _, e = tx.ExecContext(ctx, "UPDATE sync_collection SET revision=revision+1 WHERE id=1"); e != nil {
+		return e
+	}
+
 	return tx.Commit()
 }
 func UpdateCloudflareValidation(ctx context.Context, db *sql.DB, r cloudflare.Result, version int64) error {
@@ -128,6 +130,9 @@ func UpdateCloudflareValidation(ctx context.Context, db *sql.DB, r cloudflare.Re
 		return ErrConflict
 	}
 	if _, e = tx.ExecContext(ctx, "UPDATE sync_result SET cloudflare_version=? WHERE id=1 AND cloudflare_version=?", version+1, version); e != nil {
+		return e
+	}
+	if _, e = tx.ExecContext(ctx, `UPDATE sync_target_results SET cloudflare_version=CASE WHEN cloudflare_version=? THEN ? ELSE cloudflare_version END,periodic_cloudflare_version=CASE WHEN periodic_cloudflare_version=? THEN ? ELSE periodic_cloudflare_version END`, version, version+1, version, version+1); e != nil {
 		return e
 	}
 	return tx.Commit()

@@ -12,7 +12,7 @@ func (s *server) dashboardPage(c *gin.Context) {
 		"IP":      gin.H{"ID": "public-ip", "Label": "IP pública de casa", "Mono": true},
 		"Watched": gin.H{"ID": "watched", "Label": "Registros vigilados"},
 		"Synced":  gin.H{"ID": "synced", "Label": "Sincronizados"},
-		"Pending": gin.H{"ID": "pending", "Label": "Pendientes de cambio"},
+		"Pending": gin.H{"ID": "pending", "Label": "Pendientes de comprobación"},
 	})
 }
 

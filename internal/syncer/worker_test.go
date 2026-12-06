@@ -54,6 +54,13 @@ func newService(t *testing.T, callback transport, publicIP string) *Service {
 	if updated, err := store.SaveSyncTarget(ctx, db, &store.Target{ZoneID: zoneID, RecordID: recordID, Name: "home.example.test"}, 1, 0); err != nil || !updated {
 		t.Fatalf("seed target: %t %v", updated, err)
 	}
+	c, err := store.LoadTargets(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = store.AddTarget(ctx, db, store.Target{ZoneID: zoneID, RecordID: recordID, Name: "home.example.test"}, c.Revision, 1, 0); err != nil {
+		t.Fatal(err)
+	}
 	<-s.wake
 	return s
 }
@@ -97,7 +104,7 @@ func TestSynchronizationDecisionAndResult(t *testing.T) {
 			})
 			s := newService(t, client, tc.ip)
 			ctx := t.Context()
-			cfg, err := store.LoadSyncConfig(ctx, s.db)
+			_, err := store.LoadSyncConfig(ctx, s.db)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -105,19 +112,21 @@ func TestSynchronizationDecisionAndResult(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := s.check(ctx, cfg, integration); err != nil {
+			c, _ := store.LoadTargets(ctx, s.db)
+			if err := s.checkTargets(ctx, c.Targets, integration, false); err != nil {
 				t.Fatal(err)
 			}
-			cfg, err = store.LoadSyncConfig(ctx, s.db)
+			_, err = store.LoadSyncConfig(ctx, s.db)
 			if err != nil {
 				t.Fatal(err)
 			}
-			result, err := store.LoadSyncResult(ctx, s.db, cfg.TargetRevision, integration.Version)
+			result, err := store.LoadTargetResult(ctx, s.db, c.Targets[0].Revision)
 			if err != nil || result == nil || result.Status != tc.wantStatus || result.Reason != tc.wantReason || writes != tc.patchCount {
 				t.Fatalf("result %+v, writes %d, error %v", result, writes, err)
 			}
-			if blocked := cfg.InvalidReason != ""; blocked != (tc.readStatus == 404) {
-				t.Fatalf("unexpected block reason %q", cfg.InvalidReason)
+			c, _ = store.LoadTargets(ctx, s.db)
+			if blocked := c.Targets[0].InvalidReason != ""; blocked != (tc.readStatus == 404) {
+				t.Fatalf("unexpected block reason %q", c.Targets[0].InvalidReason)
 			}
 		})
 	}
@@ -217,15 +226,16 @@ func TestTargetClearedDuringReadPreventsWrite(t *testing.T) {
 	finished := make(chan struct{})
 	go func() { defer close(finished); s.Run(ctx) }()
 	receive(t, ctx, started)
-	if target, err := s.SetTarget(ctx, nil); err != nil || target != nil {
+	c, _ := store.LoadTargets(ctx, s.db)
+	if _, err := s.RemoveTarget(ctx, c.Targets[0].Target, c.Targets[0].Revision); err != nil {
 		t.Fatalf("could not clear target: %v", err)
 	}
 	close(release)
 	receive(t, ctx, timers)
 	cancel()
 	receive(t, t.Context(), finished)
-	cfg, err := store.LoadSyncConfig(t.Context(), s.db)
-	if err != nil || cfg.Target != nil {
+	cfg, err := store.LoadTargets(t.Context(), s.db)
+	if err != nil || len(cfg.Targets) != 0 {
 		t.Fatalf("target not cleared: %+v, %v", cfg, err)
 	}
 }
@@ -257,24 +267,19 @@ func TestPendingSelectionCannotRestoreClearedTarget(t *testing.T) {
 	}), "8.8.8.8")
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	if _, err := s.SetTarget(ctx, nil); err != nil {
-		t.Fatal(err)
-	}
+	c, _ := store.LoadTargets(ctx, s.db)
 	pending := make(chan error, 1)
-	go func() {
-		_, err := s.SetTarget(ctx, &store.Target{ZoneID: zoneID, RecordID: recordID, Name: "home.example.test"})
-		pending <- err
-	}()
+	go func() { _, _, err := s.AddTarget(ctx, c.Targets[0].Target, c.Revision, 0); pending <- err }()
 	receive(t, ctx, started)
-	if _, err := s.SetTarget(ctx, nil); err != nil {
+	if _, err := s.RemoveTarget(ctx, c.Targets[0].Target, c.Targets[0].Revision); err != nil {
 		t.Fatal(err)
 	}
 	close(release)
 	if err := receive(t, ctx, pending); err != store.ErrConflict {
 		t.Fatalf("stale selection was not rejected: %v", err)
 	}
-	cfg, err := store.LoadSyncConfig(ctx, s.db)
-	if err != nil || cfg.Target != nil {
-		t.Fatalf("stale selection restored a target: %+v %v", cfg, err)
+	remaining, err := store.LoadTargets(ctx, s.db)
+	if err != nil || len(remaining.Targets) != 0 {
+		t.Fatalf("selection restored: %+v %v", remaining, err)
 	}
 }
