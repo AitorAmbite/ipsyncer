@@ -14,13 +14,16 @@
         {{template "metric" .Synced}}
         {{template "metric" .Pending}}
       </section>
-      <section aria-labelledby="sync-title" class="panel-card flex flex-wrap items-center justify-between gap-4 p-4">
-        <div class="min-w-0">
-          <h2 id="sync-title" class="font-medium">Destinos vigilados</h2>
-          <p id="sync-status" role="status"></p>
-          <p id="target-error" class="text-[#ff9a9a]" role="alert"></p>
-          <div id="watched-targets" class="grid gap-3"></div>
-        </div>
+      <section aria-labelledby="sync-title" class="panel-card overflow-hidden">
+        <header class="flex flex-wrap items-center justify-between gap-4 border-b border-[#1d2a3f] px-4 py-4 sm:px-6">
+          <div class="flex items-baseline gap-3">
+            <h2 id="sync-title" class="text-base font-semibold">Destinos vigilados</h2>
+            <span id="watched-count" class="text-[13px] text-[#93a4bd]"></span>
+          </div>
+          <p id="sync-status" role="status" class="target-pill"></p>
+        </header>
+        <p id="target-error" class="px-4 text-[#ff9a9a] empty:hidden sm:px-6" role="alert"></p>
+        <div id="watched-targets"></div>
       </section>
       <section aria-label="Registros DNS" class="panel-card">
         <div class="flex flex-wrap gap-3 border-b border-[#1d2a3f] p-4">
