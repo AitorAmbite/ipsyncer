@@ -116,43 +116,6 @@ func (s *Service) Records(ctx context.Context, zoneID, query string, page int) (
 	return records, pages, err
 }
 
-func (s *Service) SetTarget(ctx context.Context, target *store.Target) (*store.Target, error) {
-	var version, revision int64
-	if target != nil {
-		settings, err := store.LoadSyncConfig(ctx, s.db)
-		if err != nil {
-			return nil, err
-		}
-		revision = settings.TargetRevision
-		cfg, token, err := s.zoneConfig(ctx, target.ZoneID)
-		if err != nil {
-			return nil, err
-		}
-		if err := s.rateLimited(); err != nil {
-			return nil, err
-		}
-		record, err := s.cf.Record(ctx, token, target.ZoneID, target.RecordID)
-		s.recordRateLimit(err)
-		if err != nil {
-			return nil, err
-		}
-		if record.Name != target.Name {
-			return nil, store.ErrConflict
-		}
-		target = &store.Target{ZoneID: target.ZoneID, RecordID: record.ID, Name: record.Name}
-		version = cfg.Version
-	}
-	if err := s.acquire(ctx); err != nil {
-		return nil, err
-	}
-	defer s.release()
-	updated, err := store.SaveSyncTarget(ctx, s.db, target, version, revision)
-	if updated {
-		s.notify()
-	}
-	return target, err
-}
-
 func (s *Service) SaveCloudflare(ctx context.Context, cred cloudflare.Credential, zones []cloudflare.Zone, result cloudflare.Result, version int64) error {
 	if err := s.acquire(ctx); err != nil {
 		return err

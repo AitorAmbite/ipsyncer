@@ -105,12 +105,10 @@ conserva una copia protegida de la clave externa y otra del volumen de datos.
 Perder o sustituir la clave impide descifrar tokens existentes. No hay rotación
 automatizada. La variable está incluida en compose.yaml.
 
-### Sincronización de un dominio
+### Sincronización de varios dominios
 
 En **Registros DNS**, elige una zona, localiza un registro A existente y pulsa
-**Vigilar**. Esta versión vigila un solo registro IPv4. Puedes sustituirlo por
-otro o pulsar **Quitar destino** para detener la vigilancia. Pulsa **Sincronizar ahora** para
-adelantar una comprobación con el mismo worker y ver su resultado en el panel.
+**Vigilar**. Puedes vigilar varios registros A de distintas zonas a la vez. Añadir uno conserva los demás. Cada destino permite **Quitar** o **Sincronizar ahora** y muestra su resultado individual. Todos siguen la misma IPv4 pública y comparten el intervalo; un fallo en uno no detiene los demás. La sincronización manual comprueba solo el elegido; si hay otro pendiente, el panel informa de la ocupación.
 
 En **Ajustes**, guarda el intervalo en minutos enteros positivos. El valor
 inicial es cinco minutos. El intervalo y el destino se guardan en SQLite y
@@ -126,3 +124,7 @@ registro inmediatamente. El panel muestra la última comprobación y distingue
 espera, coincidencia, actualización y errores. La advertencia del token describe
 la validación previa. Una actualización confirmada en el panel demuestra que
 Cloudflare aceptó esa escritura para el registro seleccionado.
+
+Al actualizar desde la versión de destino único, IpSyncer conserva ese destino y el intervalo mediante una migración transaccional. Antes de actualizar, detén el proceso y realiza una copia consistente del volumen SQLite. Para volver atrás, restaura esa copia junto con la versión anterior; no ejecutes el binario antiguo sobre la base migrada. La copia del destino heredado se realiza una sola vez: retirarlo no hace que reaparezca al reiniciar.
+
+La sección de destinos vigilados es independiente del filtro y de la página del catálogo. Los contadores se refieren al último ciclo periódico: las altas posteriores quedan pendientes de comprobación y un ciclo manual no acredita la comprobación de todos los destinos. No hay un máximo funcional de registros, pero la duración del ciclo crece con la latencia y cantidad de destinos; se respetan los límites de Cloudflare. No se incluyen AAAA, proveedores adicionales ni intervalos por registro.

@@ -27,20 +27,30 @@ func TestSyncNowRequiresSessionOriginAndCurrentTarget(t *testing.T) {
 		t.Fatalf("invalid origin: %d", w.Code)
 	}
 	assertCFError(t, f, cookie, path, `{}`, 400, "invalid_request")
-	assertCFError(t, f, cookie, path, body, 409, "target_required")
+	assertCFError(t, f, cookie, path, body, 409, "conflict")
 	seedCF(t, f, key)
 	target := &store.Target{ZoneID: zone, RecordID: recordID, Name: "home.example.test"}
-	if ok, err := store.SaveSyncTarget(t.Context(), f.db, target, 1, 0); err != nil || !ok {
-		t.Fatalf("save target: %t %v", ok, err)
+	c, _ := store.LoadTargets(t.Context(), f.db)
+	first, rev, err := store.AddTarget(t.Context(), f.db, *target, c.Revision, 1, 0)
+	if err != nil {
+		t.Fatal(err)
 	}
+
 	assertCFError(t, f, cookie, path, strings.Replace(body, recordID, strings.Repeat("c", 32), 1), 409, "conflict")
 	// The same IDs can refer to a target with a newer confirmed name.
 	target.Name = "renamed.example.test"
-	if ok, err := store.SaveSyncTarget(t.Context(), f.db, target, 1, 1); err != nil || !ok {
-		t.Fatalf("reselect target: %t %v", ok, err)
+	if _, err := store.RemoveTarget(t.Context(), f.db, first.Target, first.Revision); err != nil {
+		t.Fatal(err)
 	}
+	c, _ = store.LoadTargets(t.Context(), f.db)
+	_, rev, err = store.AddTarget(t.Context(), f.db, *target, c.Revision, 1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = rev
+
 	assertCFError(t, f, cookie, path, body, 409, "conflict")
-	if w := f.send("GET", "/api/dashboard", "", cookie); strings.Contains(w.Body.String(), `"manual":`) {
+	if w := f.send("GET", "/api/dashboard", "", cookie); strings.Contains(w.Body.String(), `"manual":"queued"`) {
 		t.Fatalf("stale revision enqueued a sync: %s", w.Body)
 	}
 	current := strings.Replace(body, `"target_revision":1`, `"target_revision":2`, 1)

@@ -56,7 +56,7 @@ func TestDNSCatalogAndTargetUseZoneAndRecordIdentity(t *testing.T) {
 		t.Fatalf("unselected zone: %d", w.Code)
 	}
 
-	endpoint := "/api/dashboard/target"
+	endpoint := "/api/dashboard/targets/add"
 	if w := f.send("POST", endpoint, `{"target":null}`, nil); w.Code != 401 {
 		t.Fatalf("unauthorized target removal: %d", w.Code)
 	}
@@ -64,7 +64,8 @@ func TestDNSCatalogAndTargetUseZoneAndRecordIdentity(t *testing.T) {
 		assertCFError(t, f, cookie, endpoint, body, 400, "invalid_request")
 	}
 	selectTarget := func(zone string) string {
-		return fmt.Sprintf(`{"target":{"zone_id":%q,"record_id":%q,"expected_name":"home.example.test"}}`, zone, recordID)
+		c, _ := store.LoadTargets(t.Context(), f.db)
+		return fmt.Sprintf(`{"zone_id":%q,"record_id":%q,"expected_name":"home.example.test","collection_revision":%d}`, zone, recordID, c.Revision)
 	}
 	for _, selected := range []string{zone, other} {
 		w := f.send("POST", endpoint, selectTarget(selected), cookie)
@@ -74,10 +75,11 @@ func TestDNSCatalogAndTargetUseZoneAndRecordIdentity(t *testing.T) {
 	}
 	detailName = "renamed.example.test"
 	assertCFError(t, f, cookie, endpoint, selectTarget(zone), 409, "conflict")
-	stillSelected, err := store.LoadSyncConfig(t.Context(), f.db)
-	if err != nil || stillSelected.Target == nil || stillSelected.Target.ZoneID != other || stillSelected.Target.Name != "home.example.test" || stillSelected.TargetRevision != 2 {
-		t.Fatalf("renamed record changed selection: %+v %v", stillSelected, err)
+	stillSelected, err := store.LoadTargets(t.Context(), f.db)
+	if err != nil || len(stillSelected.Targets) != 2 {
+		t.Fatalf("changed collection: %+v %v", stillSelected, err)
 	}
+
 	detailName = "home.example.test"
 	upstreamStatus = 404
 	assertCFError(t, f, cookie, endpoint, selectTarget(zone), 409, "target_unavailable")
@@ -91,18 +93,23 @@ func TestDNSCatalogAndTargetUseZoneAndRecordIdentity(t *testing.T) {
 		t.Fatalf("rate limit: %d %s", w.Code, w.Body)
 	}
 
-	cfg, err := store.LoadSyncConfig(t.Context(), f.db)
-	if err != nil || cfg.Target == nil || cfg.Target.ZoneID != other {
-		t.Fatalf("failed selection replaced previous target: %+v %v", cfg, err)
+	cfg, err := store.LoadTargets(t.Context(), f.db)
+	if err != nil || len(cfg.Targets) != 2 {
+		t.Fatalf("failed selection changed collection: %+v %v", cfg, err)
 	}
+	cycle, err := store.StartCycle(t.Context(), f.db, "periodic", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	checked := time.Now().UTC().Truncate(time.Second)
-	if err := store.SaveSyncResult(t.Context(), f.db, cfg.TargetRevision, 1, store.SyncResult{CheckedAt: checked, PublicIP: "8.8.4.4", Status: "updated"}); err != nil {
+	if err := store.SaveTargetResult(t.Context(), f.db, cfg.Targets[1].Revision, 1, cycle, true, store.SyncResult{CheckedAt: checked, PublicIP: "8.8.4.4", Status: "updated"}); err != nil {
 		t.Fatal(err)
 	}
 	w = f.send("GET", "/api/dashboard", "", cookie)
 	var summary Dashboard
-	if err := json.Unmarshal(w.Body.Bytes(), &summary); err != nil || w.Code != 200 || summary.Target == nil ||
-		summary.Target.ZoneID != other || summary.Sync.Status != "updated" || !summary.LastCheck.Equal(checked) ||
+	if err := json.Unmarshal(w.Body.Bytes(), &summary); err != nil || w.Code != 200 || len(summary.Targets) != 2 ||
+		summary.Targets[1].ZoneID != other || summary.Targets[1].Status != "updated" || !summary.LastCheck.Equal(checked) ||
 		summary.SyncedCount == nil || *summary.SyncedCount != 1 || strings.Contains(w.Body.String(), cred.Token) {
 		t.Fatalf("summary: %d %s, error %v", w.Code, w.Body, err)
 	}
@@ -116,7 +123,15 @@ func TestDNSCatalogAndTargetUseZoneAndRecordIdentity(t *testing.T) {
 	}
 	// Removing a target does not need Cloudflare, even if the integration key is missing.
 	f.router = newRouter(config.Config{Origin: testOrigin, JWTSecret: testSecret, Secure: true}, f.db, func() time.Time { return *f.now }, emptyDashboard)
-	if w := f.send("POST", endpoint, `{"target":null}`, cookie); w.Code != 200 || w.Body.String() != `{"target":null}` {
-		t.Fatalf("remove target: %d %s", w.Code, w.Body)
+	remove := fmt.Sprintf(`{"zone_id":%q,"record_id":%q,"target_revision":%d}`, other, recordID, cfg.Targets[1].Revision)
+	if w := f.send("POST", "/api/dashboard/targets/remove", remove, cookie); w.Code != 200 {
+		t.Fatalf("remove: %d %s", w.Code, w.Body)
+	}
+	if w := f.send("POST", "/api/dashboard/target", `{"target":null}`, cookie); w.Code != 410 {
+		t.Fatalf("legacy: %d %s", w.Code, w.Body)
+	}
+	remaining, err := store.LoadTargets(t.Context(), f.db)
+	if err != nil || len(remaining.Targets) != 1 {
+		t.Fatalf("other target lost: %+v %v", remaining, err)
 	}
 }

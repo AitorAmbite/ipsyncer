@@ -6,7 +6,7 @@
     <main class="panel-main">
       <header class="flex flex-wrap items-end justify-between gap-4">
         <h1 class="panel-heading">Registros DNS</h1>
-        <button id="sync-now" type="button" class="min-h-11 rounded-xs bg-[#4aa3f5] px-4 font-semibold text-[#06101f] enabled:hover:bg-[#65b5ff] disabled:opacity-65" aria-describedby="sync-status" disabled>Sincronizar ahora</button>
+
       </header>
       <section aria-label="Resumen" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {{template "metric" .IP}}
@@ -16,12 +16,11 @@
       </section>
       <section aria-labelledby="sync-title" class="panel-card flex flex-wrap items-center justify-between gap-4 p-4">
         <div class="min-w-0">
-          <h2 id="sync-title" class="font-medium">Destino vigilado</h2>
-          <p id="sync-target" class="mt-1 wrap-anywhere">Ningún registro seleccionado</p>
-          <p id="sync-status" class="mt-1 text-[#93a4bd]" role="status"></p>
-          <p id="target-error" class="mt-1 text-[#ff9a9a] empty:mt-0" role="alert"></p>
+          <h2 id="sync-title" class="font-medium">Destinos vigilados</h2>
+          <p id="sync-status" role="status"></p>
+          <p id="target-error" class="text-[#ff9a9a]" role="alert"></p>
+          <div id="watched-targets" class="grid gap-3"></div>
         </div>
-        <button id="clear-target" type="button" class="panel-button text-[#82c5ff]" hidden>Quitar destino</button>
       </section>
       <section aria-label="Registros DNS" class="panel-card">
         <div class="flex flex-wrap gap-3 border-b border-[#1d2a3f] p-4">
